@@ -199,6 +199,29 @@ describe("CertificatesPage", () => {
     expect(await screen.findByRole("alert")).toBeInTheDocument();
   });
 
+  it("opens the generate modal with the common name field", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        if (String(input).includes("/api/certificates/overview"))
+          return json(overview);
+        throw new Error(`unexpected fetch ${String(input)}`);
+      }),
+    );
+
+    renderPage();
+
+    fireEvent.click(await screen.findByRole("button", { name: "Generate" }));
+
+    const dialog = screen.getByRole("form", {
+      name: "Generate self-signed certificate",
+    });
+    expect(within(dialog).getByText("Common name")).toBeInTheDocument();
+    expect(
+      within(dialog).getByRole("button", { name: "Generate certificate" }),
+    ).toBeInTheDocument();
+  });
+
   const detailFixture = (hasStoredKey: boolean) => ({
     id: 1,
     name: "web.example",

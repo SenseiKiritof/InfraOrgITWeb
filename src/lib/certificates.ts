@@ -90,6 +90,22 @@ export interface CertificateAdoptInput {
   renewalDays?: number | null;
 }
 
+export interface CertificateGenerateInput {
+  name?: string | null;
+  commonName: string;
+  sans: string[];
+  keyAlgorithm: "RSA" | "ECDSA";
+  keySize: number;
+  validityDays: number;
+  host?: string | null;
+  port?: number | null;
+  environment?: string | null;
+  owner?: string | null;
+  notes?: string | null;
+  autoRenew: boolean;
+  renewalDays?: number | null;
+}
+
 export function getCertificateOverview(): Promise<CertificateOverview> {
   return apiFetch<CertificateOverview>("/api/certificates/overview");
 }
@@ -115,6 +131,17 @@ export function importCertificate(
   return apiFetch<CertificateDetail>(
     "/api/certificates/import",
     { method: "POST", body: form },
+    csrf,
+  );
+}
+
+export function generateCertificate(
+  input: CertificateGenerateInput,
+  csrf: string,
+): Promise<CertificateDetail> {
+  return apiFetch<CertificateDetail>(
+    "/api/certificates/generate",
+    { method: "POST", body: JSON.stringify(input) },
     csrf,
   );
 }

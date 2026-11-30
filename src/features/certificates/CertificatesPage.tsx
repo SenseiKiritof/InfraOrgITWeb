@@ -6,9 +6,11 @@ import { PageHeaderSlot } from "../../components/PageHeaderSlot";
 import {
   adoptCertificate,
   type CertificateDetail,
+  type CertificateGenerateInput,
   type CertificateTarget,
   downloadCertificatePem,
   exportCertificateKey,
+  generateCertificate,
   getCertificate,
   getCertificateOverview,
   importCertificate,
@@ -83,6 +85,7 @@ export function CertificatesPage() {
   const [sourceFilter, setSourceFilter] = useState("");
   const [detailId, setDetailId] = useState<number | null>(null);
   const [importOpen, setImportOpen] = useState(false);
+  const [generateOpen, setGenerateOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -168,6 +171,13 @@ export function CertificatesPage() {
                   aria-hidden="true"
                 />
                 {t("certificates.refresh")}
+              </button>
+              <button
+                type="button"
+                onClick={() => setGenerateOpen(true)}
+                className="rounded-md border border-slate-300 px-3 py-1.5 text-sm"
+              >
+                {t("certificates.generate")}
               </button>
               <button
                 type="button"
@@ -474,6 +484,19 @@ export function CertificatesPage() {
           }}
         />
       )}
+
+      {generateOpen && (
+        <GenerateModal
+          csrf={csrf}
+          onClose={() => setGenerateOpen(false)}
+          onGenerated={async (detail) => {
+            await queryClient.invalidateQueries({ queryKey: ["certificates"] });
+            setGenerateOpen(false);
+            setMessage(t("certificates.generateSuccess"));
+            setDetailId(detail.id);
+          }}
+        />
+      )}
     </section>
   );
 }
@@ -738,6 +761,290 @@ function DetailModal({
           )}
         </div>
       </section>
+    </div>
+  );
+}
+
+function GenerateModal({
+  csrf,
+  onClose,
+  onGenerated,
+}: {
+  csrf: string;
+  onClose: () => void;
+  onGenerated: (detail: CertificateDetail) => Promise<void>;
+}) {
+  const { t } = useI18n();
+  const [values, setValues] = useState({
+    name: "",
+    commonName: "",
+    sans: "",
+    keyAlgorithm: "RSA" as CertificateGenerateInput["keyAlgorithm"],
+    keySize: "2048",
+    validityDays: "365",
+    host: "",
+    port: "443",
+    environment: "",
+    owner: "",
+    notes: "",
+    autoRenew: false,
+    renewalDays: "",
+  });
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const update = (key: keyof typeof values, value: string | boolean) =>
+    setValues((current) => ({ ...current, [key]: value }));
+
+  const keySizes =
+    values.keyAlgorithm === "ECDSA" ? ["256", "384"] : ["2048", "3072", "4096"];
+
+  const submit = async (event: FormEvent) => {
+    event.preventDefault();
+    setBusy(true);
+    setError(null);
+    try {
+      const input: CertificateGenerateInput = {
+        name: values.name || null,
+        commonName: values.commonName.trim(),
+        sans: values.sans
+          .split(/[,\n]/)
+          .map((value) => value.trim())
+          .filter((value) => value.length > 0),
+        keyAlgorithm: values.keyAlgorithm,
+        keySize: Number(values.keySize),
+        validityDays: Number(values.validityDays),
+        host: values.host || null,
+        port: values.port ? Number(values.port) : null,
+        environment: values.environment || null,
+        owner: values.owner || null,
+        notes: values.notes || null,
+        autoRenew: values.autoRenew,
+        renewalDays: values.renewalDays ? Number(values.renewalDays) : null,
+      };
+      const detail = await generateCertificate(input, csrf);
+      await onGenerated(detail);
+    } catch (cause) {
+      setError(
+        cause instanceof Error
+          ? cause.message
+          : t("certificates.generateError"),
+      );
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const field = "w-full rounded border border-slate-300 px-2 py-1 text-sm";
+
+  return (
+    <div className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-900/40 p-4">
+      <form
+        onSubmit={(event) => void submit(event)}
+        aria-label={t("certificates.generateTitle")}
+        className="flex max-h-[calc(100vh-2rem)] w-full max-w-xl flex-col overflow-hidden rounded-lg bg-white shadow-xl"
+      >
+        <div className="flex shrink-0 items-start justify-between gap-4 border-b border-slate-200 px-5 py-4">
+          <div>
+            <h2 className="text-sm font-semibold">
+              {t("certificates.generateTitle")}
+            </h2>
+            <p className="mt-1 text-xs text-slate-500">
+              {t("certificates.generateHint")}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="rounded-md border border-slate-300 px-3 py-1 text-sm"
+          >
+            {t("certificates.cancel")}
+          </button>
+        </div>
+
+        <div className="min-h-0 flex-1 space-y-2 overflow-y-auto px-5 py-4 text-sm">
+          <label className="block">
+            <span className="text-xs text-slate-500">
+              {t("certificates.name")}
+            </span>
+            <input
+              value={values.name}
+              onChange={(event) => update("name", event.target.value)}
+              className={field}
+            />
+          </label>
+          <label className="block">
+            <span className="text-xs text-slate-500">
+              {t("certificates.commonName")}
+            </span>
+            <input
+              required
+              value={values.commonName}
+              onChange={(event) => update("commonName", event.target.value)}
+              className={field}
+            />
+          </label>
+          <label className="block">
+            <span className="text-xs text-slate-500">
+              {t("certificates.sans")}
+            </span>
+            <textarea
+              value={values.sans}
+              onChange={(event) => update("sans", event.target.value)}
+              rows={2}
+              className={field}
+            />
+            <span className="mt-0.5 block text-xs text-slate-400">
+              {t("certificates.sansHint")}
+            </span>
+          </label>
+          <div className="grid gap-2 sm:grid-cols-3">
+            <label className="block">
+              <span className="text-xs text-slate-500">
+                {t("certificates.keyAlgorithm")}
+              </span>
+              <select
+                value={values.keyAlgorithm}
+                onChange={(event) => {
+                  const algorithm = event.target
+                    .value as CertificateGenerateInput["keyAlgorithm"];
+                  update("keyAlgorithm", algorithm);
+                  update("keySize", algorithm === "ECDSA" ? "256" : "2048");
+                }}
+                className={field}
+              >
+                <option value="RSA">RSA</option>
+                <option value="ECDSA">ECDSA</option>
+              </select>
+            </label>
+            <label className="block">
+              <span className="text-xs text-slate-500">
+                {t("certificates.keySize")}
+              </span>
+              <select
+                value={values.keySize}
+                onChange={(event) => update("keySize", event.target.value)}
+                className={field}
+              >
+                {keySizes.map((size) => (
+                  <option key={size} value={size}>
+                    {size}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="block">
+              <span className="text-xs text-slate-500">
+                {t("certificates.validityDays")}
+              </span>
+              <input
+                type="number"
+                min={1}
+                value={values.validityDays}
+                onChange={(event) => update("validityDays", event.target.value)}
+                className={field}
+              />
+            </label>
+          </div>
+          <div className="grid gap-2 sm:grid-cols-2">
+            <label className="block">
+              <span className="text-xs text-slate-500">
+                {t("certificates.host")}
+              </span>
+              <input
+                value={values.host}
+                onChange={(event) => update("host", event.target.value)}
+                className={field}
+              />
+            </label>
+            <label className="block">
+              <span className="text-xs text-slate-500">
+                {t("certificates.port")}
+              </span>
+              <input
+                type="number"
+                value={values.port}
+                onChange={(event) => update("port", event.target.value)}
+                className={field}
+              />
+            </label>
+            <label className="block">
+              <span className="text-xs text-slate-500">
+                {t("certificates.environment")}
+              </span>
+              <input
+                value={values.environment}
+                onChange={(event) => update("environment", event.target.value)}
+                className={field}
+              />
+            </label>
+            <label className="block">
+              <span className="text-xs text-slate-500">
+                {t("certificates.owner")}
+              </span>
+              <input
+                value={values.owner}
+                onChange={(event) => update("owner", event.target.value)}
+                className={field}
+              />
+            </label>
+          </div>
+          <label className="block">
+            <span className="text-xs text-slate-500">
+              {t("certificates.notes")}
+            </span>
+            <textarea
+              value={values.notes}
+              onChange={(event) => update("notes", event.target.value)}
+              rows={2}
+              className={field}
+            />
+          </label>
+          <div className="flex flex-wrap items-center gap-4">
+            <label className="flex items-center gap-2 text-sm">
+              <input
+                type="checkbox"
+                checked={values.autoRenew}
+                onChange={(event) => update("autoRenew", event.target.checked)}
+              />
+              {t("certificates.autoRenew")}
+            </label>
+            <label className="flex items-center gap-2 text-sm">
+              {t("certificates.renewalDays")}
+              <input
+                type="number"
+                min={1}
+                value={values.renewalDays}
+                onChange={(event) => update("renewalDays", event.target.value)}
+                className="w-20 rounded border border-slate-300 px-2 py-1 text-sm"
+              />
+            </label>
+          </div>
+
+          {error && (
+            <p role="alert" className="text-red-700">
+              {error}
+            </p>
+          )}
+        </div>
+
+        <div className="flex shrink-0 items-center justify-end gap-2 border-t border-slate-200 px-5 py-3">
+          <button
+            type="button"
+            onClick={onClose}
+            className="rounded-md border border-slate-300 px-3 py-1.5 text-sm"
+          >
+            {t("certificates.cancel")}
+          </button>
+          <button
+            type="submit"
+            disabled={busy}
+            className="rounded-md border border-transparent bg-slate-900 px-3 py-1.5 text-sm font-medium text-white disabled:opacity-40"
+          >
+            {t("certificates.generateSubmit")}
+          </button>
+        </div>
+      </form>
     </div>
   );
 }
