@@ -1162,6 +1162,7 @@ const it = {
   "certificates.bannerUntrusted":
     "{untrusted} catene non attendibili, {mismatch} hostname non validi.",
   "certificates.status.ok": "Ok",
+  "certificates.certificateStatus.valid": "Valido",
   "certificates.status.expiring": "In scadenza",
   "certificates.status.expired": "Scaduto",
   "certificates.status.untrusted": "Catena non attendibile",
@@ -2334,6 +2335,7 @@ const en: Record<TranslationKey, string> = {
   "certificates.bannerUntrusted":
     "{untrusted} untrusted chains, {mismatch} invalid hostnames.",
   "certificates.status.ok": "Ok",
+  "certificates.certificateStatus.valid": "Valid",
   "certificates.status.expiring": "Expiring",
   "certificates.status.expired": "Expired",
   "certificates.status.untrusted": "Untrusted chain",

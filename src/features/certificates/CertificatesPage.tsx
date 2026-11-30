@@ -39,6 +39,13 @@ const statusColors: Record<string, string> = {
   Unknown: "bg-slate-100 text-slate-700",
 };
 
+const certificateStatusLabels: Record<string, TranslationKey> = {
+  Valid: "certificates.certificateStatus.valid",
+  Expiring: "certificates.status.expiring",
+  Expired: "certificates.status.expired",
+  Unknown: "certificates.status.unknown",
+};
+
 const matchLabels: Record<string, TranslationKey> = {
   Managed: "certificates.match.managed",
   Unmanaged: "certificates.match.unmanaged",
@@ -570,7 +577,12 @@ function DetailModal({
             <>
               <dl className="space-y-1">
                 {row(t("certificates.name"), certificate.name)}
-                {row(t("certificates.table.status"), certificate.status)}
+                {row(
+                  t("certificates.table.status"),
+                  certificateStatusLabels[certificate.status]
+                    ? t(certificateStatusLabels[certificate.status])
+                    : certificate.status,
+                )}
                 {row(
                   t("certificates.table.source"),
                   sourceLabels[certificate.source]
