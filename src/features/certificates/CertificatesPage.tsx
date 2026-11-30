@@ -682,6 +682,12 @@ function DetailModal({
                           labels={matchLabels}
                           value={target.matchStatus}
                         />
+                        {target.servedCertificateId === certificate.id &&
+                          target.certificateId !== certificate.id && (
+                            <span className="rounded bg-sky-100 px-1.5 py-0.5 text-[10px] text-sky-950">
+                              {t("certificates.observed")}
+                            </span>
+                          )}
                       </li>
                     ))}
                   </ul>

@@ -17,15 +17,15 @@ export function HomeCertificates() {
 
   const tone =
     totals.expired > 0
-      ? "border-red-300 bg-red-50 hover:bg-red-100"
+      ? "border-red-300"
       : totals.expiring > 0 || totals.unreachable > 0
-        ? "border-amber-300 bg-amber-50 hover:bg-amber-100"
-        : "border-slate-200 bg-white hover:bg-slate-50";
+        ? "border-amber-300"
+        : "border-slate-200";
 
   return (
     <Link
       to="/certificates"
-      className={`flex flex-wrap items-center justify-between gap-3 rounded-lg border p-4 ${tone}`}
+      className={`flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-white p-4 hover:bg-slate-50 ${tone}`}
     >
       <span className="text-sm font-medium text-slate-900">
         {t("home.certificates.title")}
