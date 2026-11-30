@@ -1,0 +1,903 @@
+import { ArrowPathIcon } from "@heroicons/react/24/outline";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { type FormEvent, type ReactNode, useState } from "react";
+import { useAuth } from "../../app/AuthProvider";
+import { PageHeaderSlot } from "../../components/PageHeaderSlot";
+import {
+  adoptCertificate,
+  type CertificateDetail,
+  type CertificateTarget,
+  downloadCertificatePem,
+  getCertificate,
+  getCertificateOverview,
+  importCertificate,
+  refreshCertificates,
+} from "../../lib/certificates";
+import { formatDateTime } from "../../lib/format";
+import { localeFor, type TranslationKey, useI18n } from "../../lib/i18n";
+import { useIsSystemAdmin } from "../../lib/useServerAccess";
+
+const statusLabels: Record<string, TranslationKey> = {
+  Ok: "certificates.status.ok",
+  Expiring: "certificates.status.expiring",
+  Expired: "certificates.status.expired",
+  Untrusted: "certificates.status.untrusted",
+  HostnameMismatch: "certificates.status.hostnameMismatch",
+  Unreachable: "certificates.status.unreachable",
+  NoCertificate: "certificates.status.noCertificate",
+  Unknown: "certificates.status.unknown",
+};
+
+const statusColors: Record<string, string> = {
+  Ok: "bg-emerald-100 text-emerald-950",
+  Expiring: "bg-amber-100 text-amber-950",
+  Expired: "bg-red-100 text-red-950",
+  Untrusted: "bg-red-100 text-red-950",
+  HostnameMismatch: "bg-amber-100 text-amber-950",
+  Unreachable: "bg-slate-100 text-slate-700",
+  NoCertificate: "bg-slate-100 text-slate-700",
+  Unknown: "bg-slate-100 text-slate-700",
+};
+
+const matchLabels: Record<string, TranslationKey> = {
+  Managed: "certificates.match.managed",
+  Unmanaged: "certificates.match.unmanaged",
+  Mismatch: "certificates.match.mismatch",
+  Unknown: "certificates.match.unknown",
+};
+
+const matchColors: Record<string, string> = {
+  Managed: "bg-emerald-100 text-emerald-950",
+  Unmanaged: "bg-slate-100 text-slate-700",
+  Mismatch: "bg-amber-100 text-amber-950",
+  Unknown: "bg-slate-100 text-slate-700",
+};
+
+const sourceLabels: Record<string, TranslationKey> = {
+  ProxyRoute: "certificates.source.proxyRoute",
+  ApplicationEnvironment: "certificates.source.applicationEnvironment",
+  HaproxyRoute: "certificates.source.haproxyRoute",
+  Manual: "certificates.source.manual",
+  Discovered: "certificates.source.discovered",
+  Imported: "certificates.source.imported",
+  Acme: "certificates.source.acme",
+  Generated: "certificates.source.generated",
+};
+
+export function CertificatesPage() {
+  const { t, language } = useI18n();
+  const { session } = useAuth();
+  const csrf = session?.csrfToken ?? "";
+  const queryClient = useQueryClient();
+  const isAdmin = useIsSystemAdmin();
+  const [search, setSearch] = useState("");
+  const [statusFilter, setStatusFilter] = useState("");
+  const [sourceFilter, setSourceFilter] = useState("");
+  const [detailId, setDetailId] = useState<number | null>(null);
+  const [importOpen, setImportOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const overview = useQuery({
+    queryKey: ["certificates", "overview"],
+    queryFn: getCertificateOverview,
+    refetchInterval: 30_000,
+  });
+
+  const data = overview.data;
+  const term = search.trim().toLowerCase();
+  const rows = (data?.targets ?? []).filter((target) => {
+    const matchesText =
+      term.length === 0 ||
+      [target.host, target.environment ?? "", target.issuer ?? ""].some(
+        (value) => value.toLowerCase().includes(term),
+      );
+    return (
+      matchesText &&
+      (statusFilter === "" || target.checkStatus === statusFilter) &&
+      (sourceFilter === "" || target.source === sourceFilter)
+    );
+  });
+
+  const run = async (action: () => Promise<void>) => {
+    setBusy(true);
+    setError(null);
+    setMessage(null);
+    try {
+      await action();
+    } catch (cause) {
+      setError(
+        cause instanceof Error ? cause.message : t("certificates.error"),
+      );
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const refresh = () =>
+    run(async () => {
+      await refreshCertificates(csrf);
+      setMessage(t("certificates.refreshStarted"));
+    });
+
+  const adopt = (target: CertificateTarget) => {
+    if (!window.confirm(t("certificates.adoptConfirm", { host: target.host })))
+      return;
+    void run(async () => {
+      await adoptCertificate(target.id, {}, csrf);
+      await queryClient.invalidateQueries({ queryKey: ["certificates"] });
+      setMessage(t("certificates.adoptSuccess", { host: target.host }));
+    });
+  };
+
+  const download = (target: CertificateTarget) => {
+    const id = target.certificateId ?? target.servedCertificateId;
+    if (id === null) return;
+    setError(null);
+    setMessage(null);
+    downloadCertificatePem(id, target.host).catch(() =>
+      setError(t("certificates.downloadError")),
+    );
+  };
+
+  return (
+    <section className="space-y-4">
+      <PageHeaderSlot
+        title={t("certificates.title")}
+        description={t("certificates.description")}
+        actions={
+          isAdmin ? (
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => void refresh()}
+                disabled={busy}
+                className="flex items-center gap-1.5 rounded-md border border-slate-300 px-3 py-1.5 text-sm disabled:opacity-40"
+              >
+                <ArrowPathIcon
+                  className={`h-4 w-4 ${busy ? "animate-spin" : ""}`}
+                  aria-hidden="true"
+                />
+                {t("certificates.refresh")}
+              </button>
+              <button
+                type="button"
+                onClick={() => setImportOpen(true)}
+                className="rounded-md border border-slate-300 px-3 py-1.5 text-sm"
+              >
+                {t("certificates.import")}
+              </button>
+            </div>
+          ) : undefined
+        }
+      />
+
+      {overview.isLoading && (
+        <p className="text-sm text-slate-500">{t("certificates.loading")}</p>
+      )}
+      {overview.error && (
+        <p
+          role="alert"
+          className="rounded bg-red-50 px-4 py-2 text-sm text-red-700"
+        >
+          {t("certificates.error")}
+        </p>
+      )}
+      {error && (
+        <p
+          role="alert"
+          className="rounded bg-red-50 px-4 py-2 text-sm text-red-700"
+        >
+          {error}
+        </p>
+      )}
+      {message && (
+        <p className="rounded bg-emerald-50 px-4 py-2 text-sm text-emerald-900">
+          {message}
+        </p>
+      )}
+
+      {data && (
+        <>
+          {data.totals.untrusted + data.totals.hostnameMismatch > 0 && (
+            <p className="rounded border border-amber-300 bg-amber-50 px-4 py-2 text-sm text-amber-900">
+              {t("certificates.bannerUntrusted", {
+                untrusted: data.totals.untrusted,
+                mismatch: data.totals.hostnameMismatch,
+              })}
+            </p>
+          )}
+
+          <div className="grid gap-2 sm:grid-cols-2 md:grid-cols-4 xl:grid-cols-7">
+            <Kpi
+              label={t("certificates.kpi.targets")}
+              value={String(data.totals.targets)}
+            />
+            <Kpi
+              label={t("certificates.kpi.ok")}
+              value={String(data.totals.ok)}
+            />
+            <Kpi
+              label={t("certificates.kpi.expiring")}
+              value={String(data.totals.expiring)}
+            />
+            <Kpi
+              label={t("certificates.kpi.expired")}
+              value={String(data.totals.expired)}
+            />
+            <Kpi
+              label={t("certificates.kpi.unreachable")}
+              value={String(data.totals.unreachable)}
+            />
+            <Kpi
+              label={t("certificates.kpi.unmanaged")}
+              value={String(data.totals.unmanaged)}
+            />
+            <Kpi
+              label={t("certificates.kpi.mismatch")}
+              value={String(data.totals.mismatch)}
+            />
+          </div>
+
+          {data.targets.length === 0 ? (
+            <div className="rounded-lg border border-slate-200 bg-white p-6 text-sm text-slate-600">
+              {t("certificates.empty")}
+            </div>
+          ) : (
+            <div className="space-y-2 rounded-lg border border-slate-200 bg-white p-4">
+              <div className="flex flex-wrap items-center gap-2">
+                <input
+                  value={search}
+                  onChange={(event) => setSearch(event.target.value)}
+                  placeholder={t("certificates.search")}
+                  aria-label={t("certificates.search")}
+                  className="min-w-48 flex-1 rounded border border-slate-300 px-2 py-1 text-sm"
+                />
+                <select
+                  value={statusFilter}
+                  onChange={(event) => setStatusFilter(event.target.value)}
+                  aria-label={t("certificates.filterStatus")}
+                  className="rounded border border-slate-300 px-2 py-1 text-sm"
+                >
+                  <option value="">{t("certificates.filterAll")}</option>
+                  {Object.keys(statusLabels).map((status) => (
+                    <option key={status} value={status}>
+                      {t(statusLabels[status])}
+                    </option>
+                  ))}
+                </select>
+                <select
+                  value={sourceFilter}
+                  onChange={(event) => setSourceFilter(event.target.value)}
+                  aria-label={t("certificates.filterSource")}
+                  className="rounded border border-slate-300 px-2 py-1 text-sm"
+                >
+                  <option value="">{t("certificates.filterAll")}</option>
+                  {[
+                    "ProxyRoute",
+                    "ApplicationEnvironment",
+                    "HaproxyRoute",
+                    "Manual",
+                  ].map((source) => (
+                    <option key={source} value={source}>
+                      {t(sourceLabels[source])}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="overflow-x-auto">
+                <table className="min-w-full text-left text-xs">
+                  <thead className="border-b border-slate-200 text-slate-500">
+                    <tr>
+                      <th className="px-2 py-1">
+                        {t("certificates.table.host")}
+                      </th>
+                      <th className="px-2 py-1">
+                        {t("certificates.table.environment")}
+                      </th>
+                      <th className="px-2 py-1">
+                        {t("certificates.table.status")}
+                      </th>
+                      <th className="px-2 py-1">
+                        {t("certificates.table.match")}
+                      </th>
+                      <th className="px-2 py-1">
+                        {t("certificates.table.issuer")}
+                      </th>
+                      <th className="px-2 py-1">
+                        {t("certificates.table.expires")}
+                      </th>
+                      <th className="px-2 py-1">
+                        {t("certificates.table.days")}
+                      </th>
+                      <th className="px-2 py-1">
+                        {t("certificates.table.source")}
+                      </th>
+                      <th className="px-2 py-1">
+                        {t("certificates.table.checked")}
+                      </th>
+                      <th className="px-2 py-1">
+                        {t("certificates.table.actions")}
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {rows.map((target) => {
+                      const downloadId =
+                        target.certificateId ?? target.servedCertificateId;
+                      const detailId =
+                        target.certificateId ?? target.servedCertificateId;
+                      return (
+                        <tr
+                          key={target.id}
+                          className="border-b border-slate-100"
+                        >
+                          <td className="px-2 py-1 font-mono">{target.host}</td>
+                          <td className="px-2 py-1">
+                            {target.environment ?? "—"}
+                          </td>
+                          <td className="px-2 py-1">
+                            <Badge
+                              colors={statusColors}
+                              labels={statusLabels}
+                              value={target.checkStatus}
+                              title={target.lastError ?? undefined}
+                            />
+                          </td>
+                          <td className="px-2 py-1">
+                            <Badge
+                              colors={matchColors}
+                              labels={matchLabels}
+                              value={target.matchStatus}
+                            />
+                          </td>
+                          <td className="px-2 py-1">{target.issuer ?? "—"}</td>
+                          <td className="px-2 py-1">
+                            {target.notAfter
+                              ? new Date(target.notAfter).toLocaleDateString(
+                                  localeFor(language),
+                                )
+                              : t("certificates.na")}
+                          </td>
+                          <td className="px-2 py-1 tabular-nums">
+                            {target.daysRemaining === null
+                              ? t("certificates.na")
+                              : target.daysRemaining < 0
+                                ? t("certificates.expired")
+                                : t("certificates.daysLeft", {
+                                    days: target.daysRemaining,
+                                  })}
+                          </td>
+                          <td className="px-2 py-1">
+                            {sourceLabels[target.source]
+                              ? t(sourceLabels[target.source])
+                              : target.source}
+                          </td>
+                          <td className="px-2 py-1">
+                            {target.lastCheckedAt
+                              ? formatDateTime(target.lastCheckedAt, language)
+                              : t("certificates.na")}
+                          </td>
+                          <td className="px-2 py-1">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <button
+                                type="button"
+                                onClick={() => setDetailId(detailId)}
+                                disabled={detailId === null}
+                                className="underline disabled:opacity-40"
+                              >
+                                {t("certificates.details")}
+                              </button>
+                              {isAdmin &&
+                                target.servedCertificateId !== null &&
+                                target.matchStatus !== "Managed" && (
+                                  <button
+                                    type="button"
+                                    disabled={busy}
+                                    onClick={() => adopt(target)}
+                                    className="underline disabled:opacity-40"
+                                  >
+                                    {t("certificates.adopt")}
+                                  </button>
+                                )}
+                              {downloadId !== null && (
+                                <button
+                                  type="button"
+                                  disabled={busy}
+                                  onClick={() => download(target)}
+                                  className="underline disabled:opacity-40"
+                                >
+                                  {t("certificates.download")}
+                                </button>
+                              )}
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                    {rows.length === 0 && (
+                      <tr>
+                        <td
+                          colSpan={10}
+                          className="px-2 py-4 text-center text-slate-500"
+                        >
+                          {t("certificates.empty")}
+                        </td>
+                      </tr>
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
+        </>
+      )}
+
+      {detailId !== null && (
+        <DetailModal
+          id={detailId}
+          onClose={() => setDetailId(null)}
+          onDownload={(detail) =>
+            void run(() => downloadCertificatePem(detail.id, detail.name))
+          }
+        />
+      )}
+
+      {importOpen && (
+        <ImportModal
+          csrf={csrf}
+          onClose={() => setImportOpen(false)}
+          onImported={async () => {
+            await queryClient.invalidateQueries({ queryKey: ["certificates"] });
+            setImportOpen(false);
+            setMessage(t("certificates.importSuccess"));
+          }}
+        />
+      )}
+    </section>
+  );
+}
+
+function Kpi({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="rounded-md border border-slate-200 bg-slate-50 p-3">
+      <p className="text-xs text-slate-500">{label}</p>
+      <p className="mt-1 text-xl font-semibold tabular-nums">{value}</p>
+    </div>
+  );
+}
+
+function Badge({
+  colors,
+  labels,
+  value,
+  title,
+}: {
+  colors: Record<string, string>;
+  labels: Record<string, TranslationKey>;
+  value: string;
+  title?: string;
+}) {
+  const { t } = useI18n();
+  return (
+    <span
+      title={title}
+      className={`inline-block whitespace-nowrap rounded px-1.5 py-0.5 text-[10px] ${
+        colors[value] ?? "bg-slate-100 text-slate-700"
+      }`}
+    >
+      {labels[value] ? t(labels[value]) : value}
+    </span>
+  );
+}
+
+function DetailModal({
+  id,
+  onClose,
+  onDownload,
+}: {
+  id: number;
+  onClose: () => void;
+  onDownload: (detail: CertificateDetail) => void;
+}) {
+  const { t, language } = useI18n();
+  const detail = useQuery({
+    queryKey: ["certificates", "detail", id],
+    queryFn: () => getCertificate(id),
+    enabled: id > 0,
+  });
+  const certificate = detail.data;
+  const row = (
+    label: string,
+    value: string | number | null | undefined,
+  ): ReactNode =>
+    value === null || value === undefined || value === "" ? null : (
+      <div className="flex gap-2">
+        <dt className="w-40 shrink-0 text-slate-500">{label}</dt>
+        <dd className="min-w-0 break-words">{value}</dd>
+      </div>
+    );
+
+  return (
+    <div className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-900/40 p-4">
+      <section
+        role="dialog"
+        aria-modal="true"
+        aria-label={t("certificates.detailTitle")}
+        className="flex max-h-[calc(100vh-2rem)] w-full max-w-3xl flex-col overflow-hidden rounded-lg bg-white shadow-xl"
+      >
+        <div className="flex shrink-0 items-start justify-between gap-4 border-b border-slate-200 px-5 py-4">
+          <div className="min-w-0">
+            <h2 className="text-sm font-semibold">
+              {t("certificates.detailTitle")}
+            </h2>
+            <p className="mt-1 truncate font-mono text-xs text-slate-500">
+              {certificate?.name ?? "—"}
+            </p>
+          </div>
+          <div className="flex items-center gap-2">
+            {certificate && (
+              <button
+                type="button"
+                onClick={() => certificate && onDownload(certificate)}
+                className="rounded-md border border-slate-300 px-3 py-1 text-sm"
+              >
+                {t("certificates.download")}
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={onClose}
+              className="rounded-md border border-slate-300 px-3 py-1 text-sm"
+            >
+              {t("common.close")}
+            </button>
+          </div>
+        </div>
+
+        <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-5 py-4 text-sm">
+          {detail.isLoading && (
+            <p className="text-slate-500">{t("certificates.loading")}</p>
+          )}
+          {detail.error && (
+            <p role="alert" className="text-red-700">
+              {t("certificates.error")}
+            </p>
+          )}
+          {certificate && (
+            <>
+              <dl className="space-y-1">
+                {row(t("certificates.name"), certificate.name)}
+                {row(t("certificates.table.status"), certificate.status)}
+                {row(
+                  t("certificates.table.source"),
+                  sourceLabels[certificate.source]
+                    ? t(sourceLabels[certificate.source])
+                    : certificate.source,
+                )}
+                {row(t("certificates.subject"), certificate.subject)}
+                {row(t("certificates.table.issuer"), certificate.issuer)}
+                {row(t("certificates.serial"), certificate.serialNumber)}
+                {row(t("certificates.thumbprint"), certificate.thumbprint)}
+                {row(
+                  t("certificates.notBefore"),
+                  certificate.notBefore
+                    ? formatDateTime(certificate.notBefore, language)
+                    : null,
+                )}
+                {row(
+                  t("certificates.notAfter"),
+                  certificate.notAfter
+                    ? formatDateTime(certificate.notAfter, language)
+                    : null,
+                )}
+                {row(
+                  t("certificates.sans"),
+                  certificate.subjectAlternativeNames,
+                )}
+                {row(t("certificates.keyAlgorithm"), certificate.keyAlgorithm)}
+                {row(t("certificates.environment"), certificate.environment)}
+                {row(t("certificates.owner"), certificate.owner)}
+                {row(t("certificates.notes"), certificate.notes)}
+                {row(
+                  t("certificates.renewalDays"),
+                  certificate.autoRenew ? certificate.renewalDays : null,
+                )}
+              </dl>
+
+              <div>
+                <h3 className="mb-1 text-xs font-medium text-slate-600">
+                  {t("certificates.versions")}
+                </h3>
+                {certificate.versions.length === 0 ? (
+                  <p className="text-xs text-slate-500">
+                    {t("certificates.noVersions")}
+                  </p>
+                ) : (
+                  <table className="w-full text-left text-xs">
+                    <thead className="border-b border-slate-200 text-slate-500">
+                      <tr>
+                        <th className="px-2 py-1">
+                          {t("certificates.thumbprint")}
+                        </th>
+                        <th className="px-2 py-1">
+                          {t("certificates.notAfter")}
+                        </th>
+                        <th className="px-2 py-1">
+                          {t("certificates.table.source")}
+                        </th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {certificate.versions.map((version) => (
+                        <tr
+                          key={version.id}
+                          className="border-b border-slate-100"
+                        >
+                          <td className="px-2 py-1 font-mono">
+                            {version.thumbprint}
+                          </td>
+                          <td className="px-2 py-1">
+                            {version.notAfter
+                              ? formatDateTime(version.notAfter, language)
+                              : t("certificates.na")}
+                          </td>
+                          <td className="px-2 py-1">
+                            {sourceLabels[version.source]
+                              ? t(sourceLabels[version.source])
+                              : version.source}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                )}
+              </div>
+
+              <div>
+                <h3 className="mb-1 text-xs font-medium text-slate-600">
+                  {t("certificates.targets")}
+                </h3>
+                {certificate.targets.length === 0 ? (
+                  <p className="text-xs text-slate-500">
+                    {t("certificates.noTargets")}
+                  </p>
+                ) : (
+                  <ul className="space-y-1 text-xs">
+                    {certificate.targets.map((target) => (
+                      <li key={target.id} className="flex items-center gap-2">
+                        <span className="font-mono">
+                          {target.host}:{target.port}
+                        </span>
+                        <Badge
+                          colors={statusColors}
+                          labels={statusLabels}
+                          value={target.checkStatus}
+                          title={target.lastError ?? undefined}
+                        />
+                        <Badge
+                          colors={matchColors}
+                          labels={matchLabels}
+                          value={target.matchStatus}
+                        />
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            </>
+          )}
+        </div>
+      </section>
+    </div>
+  );
+}
+
+function ImportModal({
+  csrf,
+  onClose,
+  onImported,
+}: {
+  csrf: string;
+  onClose: () => void;
+  onImported: () => Promise<void>;
+}) {
+  const { t } = useI18n();
+  const [file, setFile] = useState<File | null>(null);
+  const [values, setValues] = useState({
+    name: "",
+    host: "",
+    port: "443",
+    environment: "",
+    owner: "",
+    notes: "",
+    autoRenew: false,
+    renewalDays: "",
+  });
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const update = (key: keyof typeof values, value: string | boolean) =>
+    setValues((current) => ({ ...current, [key]: value }));
+
+  const submit = async (event: FormEvent) => {
+    event.preventDefault();
+    if (!file) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const form = new FormData();
+      form.append("file", file);
+      form.append("name", values.name);
+      form.append("host", values.host);
+      form.append("port", values.port);
+      form.append("environment", values.environment);
+      form.append("owner", values.owner);
+      form.append("notes", values.notes);
+      form.append("autoRenew", values.autoRenew ? "true" : "false");
+      if (values.renewalDays) form.append("renewalDays", values.renewalDays);
+      await importCertificate(form, csrf);
+      await onImported();
+    } catch (cause) {
+      setError(
+        cause instanceof Error ? cause.message : t("certificates.importError"),
+      );
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const field = "w-full rounded border border-slate-300 px-2 py-1 text-sm";
+
+  return (
+    <div className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-900/40 p-4">
+      <form
+        onSubmit={(event) => void submit(event)}
+        aria-label={t("certificates.importTitle")}
+        className="flex max-h-[calc(100vh-2rem)] w-full max-w-xl flex-col overflow-hidden rounded-lg bg-white shadow-xl"
+      >
+        <div className="flex shrink-0 items-start justify-between gap-4 border-b border-slate-200 px-5 py-4">
+          <div>
+            <h2 className="text-sm font-semibold">
+              {t("certificates.importTitle")}
+            </h2>
+            <p className="mt-1 text-xs text-slate-500">
+              {t("certificates.importHint")}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="rounded-md border border-slate-300 px-3 py-1 text-sm"
+          >
+            {t("certificates.cancel")}
+          </button>
+        </div>
+
+        <div className="min-h-0 flex-1 space-y-2 overflow-y-auto px-5 py-4 text-sm">
+          <label className="block">
+            <span className="text-xs text-slate-500">
+              {t("certificates.pem")}
+            </span>
+            <input
+              type="file"
+              required
+              accept=".pem,.crt,.cer"
+              onChange={(event) => setFile(event.target.files?.[0] ?? null)}
+              className="mt-0.5 block w-full text-sm"
+            />
+          </label>
+          <label className="block">
+            <span className="text-xs text-slate-500">
+              {t("certificates.name")}
+            </span>
+            <input
+              value={values.name}
+              onChange={(event) => update("name", event.target.value)}
+              className={field}
+            />
+          </label>
+          <div className="grid gap-2 sm:grid-cols-2">
+            <label className="block">
+              <span className="text-xs text-slate-500">
+                {t("certificates.host")}
+              </span>
+              <input
+                value={values.host}
+                onChange={(event) => update("host", event.target.value)}
+                className={field}
+              />
+            </label>
+            <label className="block">
+              <span className="text-xs text-slate-500">
+                {t("certificates.port")}
+              </span>
+              <input
+                type="number"
+                value={values.port}
+                onChange={(event) => update("port", event.target.value)}
+                className={field}
+              />
+            </label>
+            <label className="block">
+              <span className="text-xs text-slate-500">
+                {t("certificates.environment")}
+              </span>
+              <input
+                value={values.environment}
+                onChange={(event) => update("environment", event.target.value)}
+                className={field}
+              />
+            </label>
+            <label className="block">
+              <span className="text-xs text-slate-500">
+                {t("certificates.owner")}
+              </span>
+              <input
+                value={values.owner}
+                onChange={(event) => update("owner", event.target.value)}
+                className={field}
+              />
+            </label>
+          </div>
+          <label className="block">
+            <span className="text-xs text-slate-500">
+              {t("certificates.notes")}
+            </span>
+            <textarea
+              value={values.notes}
+              onChange={(event) => update("notes", event.target.value)}
+              rows={2}
+              className={field}
+            />
+          </label>
+          <div className="flex flex-wrap items-center gap-4">
+            <label className="flex items-center gap-2 text-sm">
+              <input
+                type="checkbox"
+                checked={values.autoRenew}
+                onChange={(event) => update("autoRenew", event.target.checked)}
+              />
+              {t("certificates.autoRenew")}
+            </label>
+            <label className="flex items-center gap-2 text-sm">
+              {t("certificates.renewalDays")}
+              <input
+                type="number"
+                min={1}
+                value={values.renewalDays}
+                onChange={(event) => update("renewalDays", event.target.value)}
+                className="w-20 rounded border border-slate-300 px-2 py-1 text-sm"
+              />
+            </label>
+          </div>
+
+          {error && (
+            <p role="alert" className="text-red-700">
+              {error}
+            </p>
+          )}
+        </div>
+
+        <div className="flex shrink-0 items-center justify-end gap-2 border-t border-slate-200 px-5 py-3">
+          <button
+            type="button"
+            onClick={onClose}
+            className="rounded-md border border-slate-300 px-3 py-1.5 text-sm"
+          >
+            {t("certificates.cancel")}
+          </button>
+          <button
+            type="submit"
+            disabled={busy || !file}
+            className="rounded-md border border-transparent bg-slate-900 px-3 py-1.5 text-sm font-medium text-white disabled:opacity-40"
+          >
+            {t("certificates.importSubmit")}
+          </button>
+        </div>
+      </form>
+    </div>
+  );
+}

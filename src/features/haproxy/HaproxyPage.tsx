@@ -1177,6 +1177,12 @@ export function HaproxyPage() {
             </div>
           ) : tab === "certificates" ? (
             <div className="space-y-3">
+              <div className="rounded-md border border-sky-200 bg-sky-50 px-3 py-2 text-xs text-sky-900">
+                <Link to="/certificates" className="font-medium underline">
+                  {t("haproxy.manageCertificates")}
+                </Link>{" "}
+                {t("haproxy.certificatesStorageNote")}
+              </div>
               <div className="flex flex-wrap items-center gap-2">
                 {!statsOnly && (
                   <label className="cursor-pointer rounded-md border border-slate-300 px-3 py-1.5 text-xs font-medium">
