@@ -57,6 +57,21 @@ export interface CertificateVersion {
   createdAt: string;
 }
 
+export interface CertificateDeployment {
+  id: number;
+  kind: string;
+  haproxyInstanceId: number | null;
+  serverId: number | null;
+  target: string | null;
+  path: string | null;
+  keyPath: string | null;
+  storageName: string | null;
+  status: string;
+  lastError: string | null;
+  lastDeployedAt: string | null;
+  lastDeployedBy: string | null;
+}
+
 export interface CertificateDetail {
   id: number;
   name: string;
@@ -81,6 +96,7 @@ export interface CertificateDetail {
   updatedAt: string;
   targets: CertificateTarget[];
   versions: CertificateVersion[];
+  deployments: CertificateDeployment[];
 }
 
 export interface CertificateAdoptInput {
@@ -154,6 +170,48 @@ export function adoptCertificate(
   return apiFetch<CertificateTarget>(
     `/api/certificates/targets/${targetId}/adopt`,
     { method: "POST", body: JSON.stringify(body) },
+    csrf,
+  );
+}
+
+export interface CertificateDeploymentInput {
+  kind: "HaproxyStorage";
+  haproxyInstanceId: number;
+  storageName: string;
+}
+
+export function createCertificateDeployment(
+  certId: number,
+  input: CertificateDeploymentInput,
+  csrf: string,
+): Promise<CertificateDeployment> {
+  return apiFetch<CertificateDeployment>(
+    `/api/certificates/${certId}/deployments`,
+    { method: "POST", body: JSON.stringify(input) },
+    csrf,
+  );
+}
+
+export function deployCertificate(
+  certId: number,
+  deploymentId: number,
+  csrf: string,
+): Promise<CertificateDeployment> {
+  return apiFetch<CertificateDeployment>(
+    `/api/certificates/${certId}/deployments/${deploymentId}/deploy`,
+    { method: "POST" },
+    csrf,
+  );
+}
+
+export function deleteCertificateDeployment(
+  certId: number,
+  deploymentId: number,
+  csrf: string,
+): Promise<void> {
+  return apiFetch<void>(
+    `/api/certificates/${certId}/deployments/${deploymentId}`,
+    { method: "DELETE" },
     csrf,
   );
 }

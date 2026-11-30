@@ -5,9 +5,13 @@ import { useAuth } from "../../app/AuthProvider";
 import { PageHeaderSlot } from "../../components/PageHeaderSlot";
 import {
   adoptCertificate,
+  type CertificateDeployment,
   type CertificateDetail,
   type CertificateGenerateInput,
   type CertificateTarget,
+  createCertificateDeployment,
+  deleteCertificateDeployment,
+  deployCertificate,
   downloadCertificatePem,
   exportCertificateKey,
   generateCertificate,
@@ -17,6 +21,7 @@ import {
   refreshCertificates,
 } from "../../lib/certificates";
 import { formatDateTime } from "../../lib/format";
+import { getHaproxyInstances } from "../../lib/haproxy";
 import { localeFor, type TranslationKey, useI18n } from "../../lib/i18n";
 import { useIsSystemAdmin } from "../../lib/useServerAccess";
 
@@ -61,6 +66,24 @@ const matchColors: Record<string, string> = {
   Unmanaged: "bg-slate-100 text-slate-700",
   Mismatch: "bg-amber-100 text-amber-950",
   Unknown: "bg-slate-100 text-slate-700",
+};
+
+const deploymentStatusLabels: Record<string, TranslationKey> = {
+  Pending: "certificates.deploymentStatus.pending",
+  Ok: "certificates.deploymentStatus.ok",
+  Verified: "certificates.deploymentStatus.verified",
+  Uploaded: "certificates.deploymentStatus.uploaded",
+  Mismatch: "certificates.deploymentStatus.mismatch",
+  Error: "certificates.deploymentStatus.error",
+};
+
+const deploymentStatusColors: Record<string, string> = {
+  Pending: "bg-slate-100 text-slate-950",
+  Ok: "bg-emerald-100 text-emerald-950",
+  Verified: "bg-emerald-100 text-emerald-950",
+  Uploaded: "bg-sky-100 text-sky-950",
+  Mismatch: "bg-amber-100 text-amber-950",
+  Error: "bg-red-100 text-red-950",
 };
 
 const sourceLabels: Record<string, TranslationKey> = {
@@ -456,7 +479,9 @@ export function CertificatesPage() {
       {detailId !== null && (
         <DetailModal
           id={detailId}
+          csrf={csrf}
           canDownloadKey={isAdmin}
+          canManageDeployments={isAdmin}
           onClose={() => setDetailId(null)}
           onDownload={(detail) =>
             void run(() => downloadCertificatePem(detail.id, detail.name))
@@ -536,13 +561,17 @@ function Badge({
 
 function DetailModal({
   id,
+  csrf,
   canDownloadKey,
+  canManageDeployments,
   onClose,
   onDownload,
   onDownloadKey,
 }: {
   id: number;
+  csrf: string;
   canDownloadKey: boolean;
+  canManageDeployments: boolean;
   onClose: () => void;
   onDownload: (detail: CertificateDetail) => void;
   onDownloadKey: (detail: CertificateDetail) => void;
@@ -757,10 +786,228 @@ function DetailModal({
                   </ul>
                 )}
               </div>
+
+              <DeploymentsSection
+                certificate={certificate}
+                csrf={csrf}
+                canManageDeployments={canManageDeployments}
+              />
             </>
           )}
         </div>
       </section>
+    </div>
+  );
+}
+
+function DeploymentsSection({
+  certificate,
+  csrf,
+  canManageDeployments,
+}: {
+  certificate: CertificateDetail;
+  csrf: string;
+  canManageDeployments: boolean;
+}) {
+  const { t, language } = useI18n();
+  const queryClient = useQueryClient();
+  const instances = useQuery({
+    queryKey: ["haproxy", "instances", "deploy"],
+    queryFn: () => getHaproxyInstances(),
+    enabled: canManageDeployments,
+  });
+  const [instanceId, setInstanceId] = useState("");
+  const [storageName, setStorageName] = useState(certificate.name);
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const refreshDetail = () =>
+    queryClient.invalidateQueries({
+      queryKey: ["certificates", "detail", certificate.id],
+    });
+
+  const createAndDeploy = () => {
+    const instance = (instances.data ?? []).find(
+      (value) => String(value.id) === instanceId,
+    );
+    if (!instance) return;
+    if (
+      !window.confirm(
+        t("certificates.deployConfirm", { target: instance.name }),
+      )
+    )
+      return;
+    void (async () => {
+      setBusy(true);
+      setError(null);
+      setMessage(null);
+      try {
+        const deployment = await createCertificateDeployment(
+          certificate.id,
+          {
+            kind: "HaproxyStorage",
+            haproxyInstanceId: instance.id,
+            storageName: storageName.trim() || certificate.name,
+          },
+          csrf,
+        );
+        await deployCertificate(certificate.id, deployment.id, csrf);
+        await refreshDetail();
+        setMessage(t("certificates.deploySuccess"));
+      } catch {
+        setError(t("certificates.deployError"));
+      } finally {
+        setBusy(false);
+      }
+    })();
+  };
+
+  const redeploy = (deployment: CertificateDeployment) => {
+    void (async () => {
+      setBusy(true);
+      setError(null);
+      setMessage(null);
+      try {
+        await deployCertificate(certificate.id, deployment.id, csrf);
+        await refreshDetail();
+        setMessage(t("certificates.deploySuccess"));
+      } catch {
+        setError(t("certificates.deployError"));
+      } finally {
+        setBusy(false);
+      }
+    })();
+  };
+
+  const remove = (deployment: CertificateDeployment) => {
+    if (!window.confirm(t("certificates.deleteDeploymentConfirm"))) return;
+    void (async () => {
+      setBusy(true);
+      setError(null);
+      setMessage(null);
+      try {
+        await deleteCertificateDeployment(certificate.id, deployment.id, csrf);
+        await refreshDetail();
+      } catch {
+        setError(t("certificates.deployError"));
+      } finally {
+        setBusy(false);
+      }
+    })();
+  };
+
+  const field = "w-full rounded border border-slate-300 px-2 py-1 text-sm";
+
+  return (
+    <div>
+      <h3 className="mb-1 text-xs font-medium text-slate-600">
+        {t("certificates.deployments")}
+      </h3>
+
+      {canManageDeployments && (
+        <div className="space-y-2">
+          <div className="grid gap-2 sm:grid-cols-2">
+            <label className="block text-xs text-slate-500">
+              <span>{t("certificates.haproxyInstance")}</span>
+              <select
+                value={instanceId}
+                onChange={(event) => setInstanceId(event.target.value)}
+                className={field}
+              >
+                <option value="">{t("certificates.na")}</option>
+                {(instances.data ?? []).map((instance) => (
+                  <option key={instance.id} value={String(instance.id)}>
+                    {instance.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="block text-xs text-slate-500">
+              <span>{t("certificates.storageName")}</span>
+              <input
+                value={storageName}
+                onChange={(event) => setStorageName(event.target.value)}
+                className={field}
+              />
+            </label>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={createAndDeploy}
+              disabled={busy || instanceId === ""}
+              className="rounded-md border border-transparent bg-slate-900 px-3 py-1 text-xs font-medium text-white disabled:opacity-40"
+            >
+              {t("certificates.deploy")}
+            </button>
+            <span className="text-xs text-slate-500">
+              {t("certificates.deployHint")}
+            </span>
+          </div>
+        </div>
+      )}
+
+      {error && (
+        <p role="alert" className="mt-2 text-xs text-red-700">
+          {error}
+        </p>
+      )}
+      {message && <p className="mt-2 text-xs text-emerald-900">{message}</p>}
+
+      {certificate.deployments.length === 0 ? (
+        <p className="mt-2 text-xs text-slate-500">
+          {t("certificates.noDeployments")}
+        </p>
+      ) : (
+        <ul className="mt-2 space-y-1 text-xs">
+          {certificate.deployments.map((deployment) => (
+            <li
+              key={deployment.id}
+              className="flex flex-wrap items-center gap-2"
+            >
+              <span className="font-mono">{deployment.kind}</span>
+              <span className="font-mono">
+                {deployment.target ?? t("certificates.na")}
+              </span>
+              <span className="font-mono">
+                {deployment.storageName ?? t("certificates.na")}
+              </span>
+              <Badge
+                colors={deploymentStatusColors}
+                labels={deploymentStatusLabels}
+                value={deployment.status}
+                title={deployment.lastError ?? undefined}
+              />
+              <span className="text-slate-500">
+                {deployment.lastDeployedAt
+                  ? formatDateTime(deployment.lastDeployedAt, language)
+                  : t("certificates.na")}
+              </span>
+              {canManageDeployments && (
+                <>
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => redeploy(deployment)}
+                    className="underline disabled:opacity-40"
+                  >
+                    {t("certificates.deploy")}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => remove(deployment)}
+                    className="underline disabled:opacity-40"
+                  >
+                    {t("certificates.deleteDeployment")}
+                  </button>
+                </>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
     </div>
   );
 }

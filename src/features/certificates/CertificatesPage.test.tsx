@@ -246,6 +246,7 @@ describe("CertificatesPage", () => {
     updatedAt: "2026-01-01T00:00:00Z",
     targets: [],
     versions: [],
+    deployments: [],
   });
 
   const stubDetail = (hasStoredKey: boolean) =>
@@ -256,6 +257,7 @@ describe("CertificatesPage", () => {
         if (url.endsWith("/api/certificates/overview")) return json(overview);
         if (url.endsWith("/api/certificates/1"))
           return json(detailFixture(hasStoredKey));
+        if (url.endsWith("/api/haproxy/instances")) return json([]);
         throw new Error(`unexpected fetch ${url}`);
       }),
     );
@@ -284,5 +286,16 @@ describe("CertificatesPage", () => {
     expect(
       screen.getByRole("button", { name: "Download private key" }),
     ).toBeInTheDocument();
+  });
+
+  it("shows the deployments section with no configured deployments", async () => {
+    stubDetail(false);
+    renderPage();
+    await openDetails();
+
+    expect(
+      await screen.findByText("No deployments configured."),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Deploy" })).toBeInTheDocument();
   });
 });
