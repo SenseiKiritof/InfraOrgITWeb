@@ -71,6 +71,7 @@ export interface CertificateDetail {
   subjectAlternativeNames: string;
   keyAlgorithm: string;
   hasPrivateKey: boolean;
+  hasStoredKey: boolean;
   owner: string | null;
   notes: string | null;
   autoRenew: boolean;
@@ -148,6 +149,35 @@ export async function downloadCertificatePem(
   const anchor = document.createElement("a");
   anchor.href = url;
   anchor.download = `${name}.pem`;
+  document.body.appendChild(anchor);
+  anchor.click();
+  anchor.remove();
+  URL.revokeObjectURL(url);
+}
+
+/** Esporta la chiave privata conservata come blob autenticato (SystemAdmin). */
+export async function exportCertificateKey(
+  id: number,
+  name: string,
+  csrf: string,
+  reason: string,
+): Promise<void> {
+  const response = await fetch(`/api/certificates/${id}/private-key/export`, {
+    method: "POST",
+    credentials: "include",
+    headers: { "Content-Type": "application/json", "X-CSRF-Token": csrf },
+    body: JSON.stringify({ reason }),
+  });
+  if (!response.ok)
+    throw new ApiError(
+      response.status,
+      `http_${response.status}`,
+      response.statusText || `HTTP ${response.status}`,
+    );
+  const url = URL.createObjectURL(await response.blob());
+  const anchor = document.createElement("a");
+  anchor.href = url;
+  anchor.download = `${name}.key.pem`;
   document.body.appendChild(anchor);
   anchor.click();
   anchor.remove();

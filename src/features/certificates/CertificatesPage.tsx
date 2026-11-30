@@ -8,6 +8,7 @@ import {
   type CertificateDetail,
   type CertificateTarget,
   downloadCertificatePem,
+  exportCertificateKey,
   getCertificate,
   getCertificateOverview,
   importCertificate,
@@ -445,9 +446,19 @@ export function CertificatesPage() {
       {detailId !== null && (
         <DetailModal
           id={detailId}
+          canDownloadKey={isAdmin}
           onClose={() => setDetailId(null)}
           onDownload={(detail) =>
             void run(() => downloadCertificatePem(detail.id, detail.name))
+          }
+          onDownloadKey={(detail) =>
+            void run(async () => {
+              try {
+                await exportCertificateKey(detail.id, detail.name, csrf, "ui");
+              } catch {
+                throw new Error(t("certificates.downloadKeyError"));
+              }
+            })
           }
         />
       )}
@@ -502,12 +513,16 @@ function Badge({
 
 function DetailModal({
   id,
+  canDownloadKey,
   onClose,
   onDownload,
+  onDownloadKey,
 }: {
   id: number;
+  canDownloadKey: boolean;
   onClose: () => void;
   onDownload: (detail: CertificateDetail) => void;
+  onDownloadKey: (detail: CertificateDetail) => void;
 }) {
   const { t, language } = useI18n();
   const detail = useQuery({
@@ -546,13 +561,27 @@ function DetailModal({
           </div>
           <div className="flex items-center gap-2">
             {certificate && (
-              <button
-                type="button"
-                onClick={() => certificate && onDownload(certificate)}
-                className="rounded-md border border-slate-300 px-3 py-1 text-sm"
-              >
-                {t("certificates.download")}
-              </button>
+              <>
+                <button
+                  type="button"
+                  onClick={() => certificate && onDownload(certificate)}
+                  className="rounded-md border border-slate-300 px-3 py-1 text-sm"
+                >
+                  {t("certificates.download")}
+                </button>
+                {certificate.hasStoredKey && canDownloadKey && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (window.confirm(t("certificates.downloadKeyConfirm")))
+                        onDownloadKey(certificate);
+                    }}
+                    className="rounded-md border border-slate-300 px-3 py-1 text-sm"
+                  >
+                    {t("certificates.downloadKey")}
+                  </button>
+                )}
+              </>
             )}
             <button
               type="button"
@@ -724,6 +753,7 @@ function ImportModal({
 }) {
   const { t } = useI18n();
   const [file, setFile] = useState<File | null>(null);
+  const [keyFile, setKeyFile] = useState<File | null>(null);
   const [values, setValues] = useState({
     name: "",
     host: "",
@@ -756,6 +786,7 @@ function ImportModal({
       form.append("notes", values.notes);
       form.append("autoRenew", values.autoRenew ? "true" : "false");
       if (values.renewalDays) form.append("renewalDays", values.renewalDays);
+      if (keyFile) form.append("privateKey", keyFile, keyFile.name);
       await importCertificate(form, csrf);
       await onImported();
     } catch (cause) {
@@ -804,6 +835,17 @@ function ImportModal({
               required
               accept=".pem,.crt,.cer"
               onChange={(event) => setFile(event.target.files?.[0] ?? null)}
+              className="mt-0.5 block w-full text-sm"
+            />
+          </label>
+          <label className="block">
+            <span className="text-xs text-slate-500">
+              {t("certificates.privateKey")}
+            </span>
+            <input
+              type="file"
+              accept=".pem,.key"
+              onChange={(event) => setKeyFile(event.target.files?.[0] ?? null)}
               className="mt-0.5 block w-full text-sm"
             />
           </label>

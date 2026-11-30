@@ -1,5 +1,11 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, within } from "@testing-library/react";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  within,
+} from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
@@ -119,6 +125,7 @@ const renderPage = () =>
 
 describe("CertificatesPage", () => {
   afterEach(() => {
+    cleanup();
     vi.unstubAllGlobals();
   });
 
@@ -190,5 +197,69 @@ describe("CertificatesPage", () => {
     renderPage();
 
     expect(await screen.findByRole("alert")).toBeInTheDocument();
+  });
+
+  const detailFixture = (hasStoredKey: boolean) => ({
+    id: 1,
+    name: "web.example",
+    source: "ProxyRoute",
+    status: "Valid",
+    subject: "CN=web.example",
+    issuer: "Example CA",
+    serialNumber: "01",
+    thumbprint: "AAA",
+    notBefore: "2026-01-01T00:00:00Z",
+    notAfter: "2027-01-01T00:00:00Z",
+    subjectAlternativeNames: "web.example",
+    keyAlgorithm: "RSA 2048",
+    hasPrivateKey: true,
+    hasStoredKey,
+    owner: null,
+    notes: null,
+    autoRenew: false,
+    renewalDays: 30,
+    environment: "prod",
+    createdAt: "2026-01-01T00:00:00Z",
+    updatedAt: "2026-01-01T00:00:00Z",
+    targets: [],
+    versions: [],
+  });
+
+  const stubDetail = (hasStoredKey: boolean) =>
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url.endsWith("/api/certificates/overview")) return json(overview);
+        if (url.endsWith("/api/certificates/1"))
+          return json(detailFixture(hasStoredKey));
+        throw new Error(`unexpected fetch ${url}`);
+      }),
+    );
+
+  const openDetails = async () => {
+    const buttons = await screen.findAllByRole("button", { name: "Details" });
+    fireEvent.click(buttons[0]);
+    expect(await screen.findByText("CN=web.example")).toBeInTheDocument();
+  };
+
+  it("hides the private key download when no key is stored", async () => {
+    stubDetail(false);
+    renderPage();
+    await openDetails();
+
+    expect(
+      screen.queryByRole("button", { name: "Download private key" }),
+    ).toBeNull();
+  });
+
+  it("shows the private key download when a key is stored", async () => {
+    stubDetail(true);
+    renderPage();
+    await openDetails();
+
+    expect(
+      screen.getByRole("button", { name: "Download private key" }),
+    ).toBeInTheDocument();
   });
 });

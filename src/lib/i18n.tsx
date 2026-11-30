@@ -1126,9 +1126,14 @@ const it = {
   "certificates.adoptSuccess": "Certificato adottato per {host}.",
   "certificates.download": "Scarica PEM",
   "certificates.downloadError": "Download del PEM non riuscito.",
+  "certificates.downloadKey": "Scarica chiave privata",
+  "certificates.downloadKeyConfirm":
+    "Scaricare la chiave privata? L’operazione viene registrata nell’audit.",
+  "certificates.downloadKeyError": "Download della chiave non riuscito.",
   "certificates.importTitle": "Importa certificato",
   "certificates.importHint":
-    "Solo certificato e catena: la chiave privata non viene importata in questa fase.",
+    "La chiave privata è facoltativa e viene conservata cifrata per il deploy, se configurata.",
+  "certificates.privateKey": "Chiave privata (facoltativa)",
   "certificates.name": "Nome",
   "certificates.host": "Host",
   "certificates.port": "Porta",
@@ -2302,9 +2307,14 @@ const en: Record<TranslationKey, string> = {
   "certificates.adoptSuccess": "Certificate adopted for {host}.",
   "certificates.download": "Download PEM",
   "certificates.downloadError": "PEM download failed.",
+  "certificates.downloadKey": "Download private key",
+  "certificates.downloadKeyConfirm":
+    "Download the private key? The operation is recorded in the audit.",
+  "certificates.downloadKeyError": "Private key download failed.",
   "certificates.importTitle": "Import certificate",
   "certificates.importHint":
-    "Certificate and chain only: the private key is not imported in this phase.",
+    "The private key is optional and stored encrypted for deployment when configured.",
+  "certificates.privateKey": "Private key (optional)",
   "certificates.name": "Name",
   "certificates.host": "Host",
   "certificates.port": "Port",
