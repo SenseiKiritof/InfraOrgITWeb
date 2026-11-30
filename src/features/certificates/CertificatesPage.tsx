@@ -1,4 +1,9 @@
-import { ArrowPathIcon } from "@heroicons/react/24/outline";
+import {
+  ArrowPathIcon,
+  ArrowUpTrayIcon,
+  PlusIcon,
+  ShieldCheckIcon,
+} from "@heroicons/react/24/outline";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   type FormEvent,
@@ -224,34 +229,53 @@ export function CertificatesPage() {
                 type="button"
                 onClick={() => void refresh()}
                 disabled={busy}
-                className="flex items-center gap-1.5 rounded-md border border-slate-300 px-3 py-1.5 text-sm disabled:opacity-40"
+                aria-label={t("certificates.refresh")}
+                title={t("certificates.refresh")}
+                className="flex items-center gap-1.5 rounded-md border border-slate-300 px-2 py-1.5 text-sm disabled:opacity-40 sm:px-3"
               >
                 <ArrowPathIcon
                   className={`h-4 w-4 ${busy ? "animate-spin" : ""}`}
                   aria-hidden="true"
                 />
-                {t("certificates.refresh")}
+                <span className="hidden sm:inline">
+                  {t("certificates.refresh")}
+                </span>
               </button>
               <button
                 type="button"
                 onClick={() => setGenerateOpen(true)}
-                className="rounded-md border border-slate-300 px-3 py-1.5 text-sm"
+                aria-label={t("certificates.generate")}
+                title={t("certificates.generate")}
+                className="flex items-center gap-1.5 rounded-md border border-slate-300 px-2 py-1.5 text-sm sm:px-3"
               >
-                {t("certificates.generate")}
+                <PlusIcon className="h-4 w-4" aria-hidden="true" />
+                <span className="hidden sm:inline">
+                  {t("certificates.generate")}
+                </span>
               </button>
               <button
                 type="button"
                 onClick={() => setImportOpen(true)}
-                className="rounded-md border border-slate-300 px-3 py-1.5 text-sm"
+                aria-label={t("certificates.import")}
+                title={t("certificates.import")}
+                className="flex items-center gap-1.5 rounded-md border border-slate-300 px-2 py-1.5 text-sm sm:px-3"
               >
-                {t("certificates.import")}
+                <ArrowUpTrayIcon className="h-4 w-4" aria-hidden="true" />
+                <span className="hidden sm:inline">
+                  {t("certificates.import")}
+                </span>
               </button>
               <button
                 type="button"
                 onClick={() => setAcmeOpen(true)}
-                className="rounded-md border border-slate-300 px-3 py-1.5 text-sm"
+                aria-label={t("certificates.acmeRequest")}
+                title={t("certificates.acmeRequest")}
+                className="flex items-center gap-1.5 rounded-md border border-slate-300 px-2 py-1.5 text-sm sm:px-3"
               >
-                {t("certificates.acmeRequest")}
+                <ShieldCheckIcon className="h-4 w-4" aria-hidden="true" />
+                <span className="hidden sm:inline">
+                  {t("certificates.acmeRequest")}
+                </span>
               </button>
             </div>
           ) : undefined
@@ -324,6 +348,12 @@ export function CertificatesPage() {
               value={String(data.totals.mismatch)}
             />
           </div>
+
+          <AcmeOrdersSection
+            csrf={csrf}
+            canManage={isAdmin}
+            containerRef={acmeSectionRef}
+          />
 
           {data.targets.length === 0 ? (
             <div className="rounded-lg border border-slate-200 bg-white p-6 text-sm text-slate-600">
@@ -519,12 +549,6 @@ export function CertificatesPage() {
           )}
         </>
       )}
-
-      <AcmeOrdersSection
-        csrf={csrf}
-        canManage={isAdmin}
-        containerRef={acmeSectionRef}
-      />
 
       {detailId !== null && (
         <DetailModal
