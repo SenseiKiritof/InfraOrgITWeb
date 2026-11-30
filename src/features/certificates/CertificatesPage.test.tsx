@@ -298,4 +298,17 @@ describe("CertificatesPage", () => {
     ).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Deploy" })).toBeInTheDocument();
   });
+
+  it("shows path fields when the HAProxy file kind is selected", async () => {
+    stubDetail(false);
+    renderPage();
+    await openDetails();
+
+    fireEvent.change(screen.getByLabelText("Deployment type"), {
+      target: { value: "HaproxyPath" },
+    });
+
+    expect(screen.getByText("Certificate path")).toBeInTheDocument();
+    expect(screen.getByText("Configuration path")).toBeInTheDocument();
+  });
 });

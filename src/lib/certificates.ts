@@ -175,9 +175,13 @@ export function adoptCertificate(
 }
 
 export interface CertificateDeploymentInput {
-  kind: "HaproxyStorage";
-  haproxyInstanceId: number;
-  storageName: string;
+  kind: "HaproxyStorage" | "HaproxyPath" | "NginxPath";
+  haproxyInstanceId?: number;
+  serverId?: number;
+  storageName?: string;
+  path?: string;
+  configPath?: string | null;
+  keyPath?: string;
 }
 
 export function createCertificateDeployment(

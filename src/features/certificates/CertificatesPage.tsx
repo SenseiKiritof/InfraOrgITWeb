@@ -6,6 +6,7 @@ import { PageHeaderSlot } from "../../components/PageHeaderSlot";
 import {
   adoptCertificate,
   type CertificateDeployment,
+  type CertificateDeploymentInput,
   type CertificateDetail,
   type CertificateGenerateInput,
   type CertificateTarget,
@@ -23,6 +24,7 @@ import {
 import { formatDateTime } from "../../lib/format";
 import { getHaproxyInstances } from "../../lib/haproxy";
 import { localeFor, type TranslationKey, useI18n } from "../../lib/i18n";
+import { paged, type Server } from "../../lib/inventory";
 import { useIsSystemAdmin } from "../../lib/useServerAccess";
 
 const statusLabels: Record<string, TranslationKey> = {
@@ -84,6 +86,12 @@ const deploymentStatusColors: Record<string, string> = {
   Uploaded: "bg-sky-100 text-sky-950",
   Mismatch: "bg-amber-100 text-amber-950",
   Error: "bg-red-100 text-red-950",
+};
+
+const deploymentKindLabels: Record<string, TranslationKey> = {
+  HaproxyStorage: "certificates.kind.haproxyStorage",
+  HaproxyPath: "certificates.kind.haproxyPath",
+  NginxPath: "certificates.kind.nginxPath",
 };
 
 const sourceLabels: Record<string, TranslationKey> = {
@@ -816,8 +824,20 @@ function DeploymentsSection({
     queryFn: () => getHaproxyInstances(),
     enabled: canManageDeployments,
   });
+  const [kind, setKind] = useState<
+    "HaproxyStorage" | "HaproxyPath" | "NginxPath"
+  >("HaproxyStorage");
+  const servers = useQuery({
+    queryKey: ["servers", "certificate-deploy"],
+    queryFn: () => paged<Server>("/api/servers"),
+    enabled: canManageDeployments && kind === "NginxPath",
+  });
   const [instanceId, setInstanceId] = useState("");
+  const [serverId, setServerId] = useState("");
   const [storageName, setStorageName] = useState(certificate.name);
+  const [path, setPath] = useState("");
+  const [configPath, setConfigPath] = useState("");
+  const [keyPath, setKeyPath] = useState("");
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -827,14 +847,64 @@ function DeploymentsSection({
       queryKey: ["certificates", "detail", certificate.id],
     });
 
-  const createAndDeploy = () => {
-    const instance = (instances.data ?? []).find(
-      (value) => String(value.id) === instanceId,
+  const buildInput = (): CertificateDeploymentInput | null => {
+    if (kind === "HaproxyStorage") {
+      const instance = (instances.data ?? []).find(
+        (value) => String(value.id) === instanceId,
+      );
+      if (!instance) return null;
+      return {
+        kind,
+        haproxyInstanceId: instance.id,
+        storageName: storageName.trim() || certificate.name,
+      };
+    }
+    if (kind === "HaproxyPath") {
+      const instance = (instances.data ?? []).find(
+        (value) => String(value.id) === instanceId,
+      );
+      if (!instance || path.trim() === "") return null;
+      return {
+        kind,
+        haproxyInstanceId: instance.id,
+        path: path.trim(),
+        configPath: configPath.trim() || null,
+      };
+    }
+    const server = (servers.data?.items ?? []).find(
+      (value) => String(value.id) === serverId,
     );
-    if (!instance) return;
+    if (!server || path.trim() === "" || keyPath.trim() === "") return null;
+    return {
+      kind,
+      serverId: server.id,
+      path: path.trim(),
+      keyPath: keyPath.trim(),
+    };
+  };
+
+  const canSubmit =
+    !busy &&
+    (kind === "HaproxyStorage"
+      ? instanceId !== ""
+      : kind === "HaproxyPath"
+        ? instanceId !== "" && path.trim() !== ""
+        : serverId !== "" && path.trim() !== "" && keyPath.trim() !== "");
+
+  const createAndDeploy = () => {
+    const input = buildInput();
+    if (!input) return;
+    const targetName =
+      kind === "NginxPath"
+        ? (servers.data?.items ?? []).find(
+            (value) => String(value.id) === serverId,
+          )?.name
+        : (instances.data ?? []).find(
+            (value) => String(value.id) === instanceId,
+          )?.name;
     if (
       !window.confirm(
-        t("certificates.deployConfirm", { target: instance.name }),
+        t("certificates.deployConfirm", { target: targetName ?? "" }),
       )
     )
       return;
@@ -845,11 +915,7 @@ function DeploymentsSection({
       try {
         const deployment = await createCertificateDeployment(
           certificate.id,
-          {
-            kind: "HaproxyStorage",
-            haproxyInstanceId: instance.id,
-            storageName: storageName.trim() || certificate.name,
-          },
+          input,
           csrf,
         );
         await deployCertificate(certificate.id, deployment.id, csrf);
@@ -909,34 +975,109 @@ function DeploymentsSection({
         <div className="space-y-2">
           <div className="grid gap-2 sm:grid-cols-2">
             <label className="block text-xs text-slate-500">
-              <span>{t("certificates.haproxyInstance")}</span>
+              <span>{t("certificates.deploymentKind")}</span>
               <select
-                value={instanceId}
-                onChange={(event) => setInstanceId(event.target.value)}
+                value={kind}
+                onChange={(event) =>
+                  setKind(
+                    event.target.value as
+                      | "HaproxyStorage"
+                      | "HaproxyPath"
+                      | "NginxPath",
+                  )
+                }
                 className={field}
               >
-                <option value="">{t("certificates.na")}</option>
-                {(instances.data ?? []).map((instance) => (
-                  <option key={instance.id} value={String(instance.id)}>
-                    {instance.name}
-                  </option>
-                ))}
+                <option value="HaproxyStorage">
+                  {t("certificates.kind.haproxyStorage")}
+                </option>
+                <option value="HaproxyPath">
+                  {t("certificates.kind.haproxyPath")}
+                </option>
+                <option value="NginxPath">
+                  {t("certificates.kind.nginxPath")}
+                </option>
               </select>
             </label>
-            <label className="block text-xs text-slate-500">
-              <span>{t("certificates.storageName")}</span>
-              <input
-                value={storageName}
-                onChange={(event) => setStorageName(event.target.value)}
-                className={field}
-              />
-            </label>
+            {kind === "NginxPath" ? (
+              <label className="block text-xs text-slate-500">
+                <span>{t("certificates.server")}</span>
+                <select
+                  value={serverId}
+                  onChange={(event) => setServerId(event.target.value)}
+                  className={field}
+                >
+                  <option value="">{t("certificates.na")}</option>
+                  {(servers.data?.items ?? []).map((server) => (
+                    <option key={server.id} value={String(server.id)}>
+                      {server.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            ) : (
+              <label className="block text-xs text-slate-500">
+                <span>{t("certificates.haproxyInstance")}</span>
+                <select
+                  value={instanceId}
+                  onChange={(event) => setInstanceId(event.target.value)}
+                  className={field}
+                >
+                  <option value="">{t("certificates.na")}</option>
+                  {(instances.data ?? []).map((instance) => (
+                    <option key={instance.id} value={String(instance.id)}>
+                      {instance.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+            {kind === "HaproxyStorage" && (
+              <label className="block text-xs text-slate-500">
+                <span>{t("certificates.storageName")}</span>
+                <input
+                  value={storageName}
+                  onChange={(event) => setStorageName(event.target.value)}
+                  className={field}
+                />
+              </label>
+            )}
+            {kind !== "HaproxyStorage" && (
+              <label className="block text-xs text-slate-500">
+                <span>{t("certificates.path")}</span>
+                <input
+                  value={path}
+                  onChange={(event) => setPath(event.target.value)}
+                  className={field}
+                />
+              </label>
+            )}
+            {kind === "HaproxyPath" && (
+              <label className="block text-xs text-slate-500">
+                <span>{t("certificates.configPath")}</span>
+                <input
+                  value={configPath}
+                  onChange={(event) => setConfigPath(event.target.value)}
+                  className={field}
+                />
+              </label>
+            )}
+            {kind === "NginxPath" && (
+              <label className="block text-xs text-slate-500">
+                <span>{t("certificates.keyPath")}</span>
+                <input
+                  value={keyPath}
+                  onChange={(event) => setKeyPath(event.target.value)}
+                  className={field}
+                />
+              </label>
+            )}
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
               onClick={createAndDeploy}
-              disabled={busy || instanceId === ""}
+              disabled={!canSubmit}
               className="rounded-md border border-transparent bg-slate-900 px-3 py-1 text-xs font-medium text-white disabled:opacity-40"
             >
               {t("certificates.deploy")}
@@ -966,13 +1107,22 @@ function DeploymentsSection({
               key={deployment.id}
               className="flex flex-wrap items-center gap-2"
             >
-              <span className="font-mono">{deployment.kind}</span>
+              <span className="font-mono">
+                {deploymentKindLabels[deployment.kind]
+                  ? t(deploymentKindLabels[deployment.kind])
+                  : deployment.kind}
+              </span>
               <span className="font-mono">
                 {deployment.target ?? t("certificates.na")}
               </span>
-              <span className="font-mono">
-                {deployment.storageName ?? t("certificates.na")}
-              </span>
+              {(deployment.storageName ?? deployment.path) && (
+                <span className="font-mono">
+                  {deployment.storageName ?? deployment.path}
+                </span>
+              )}
+              {deployment.keyPath && (
+                <span className="font-mono">{deployment.keyPath}</span>
+              )}
               <Badge
                 colors={deploymentStatusColors}
                 labels={deploymentStatusLabels}
