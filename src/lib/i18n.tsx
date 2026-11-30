@@ -791,6 +791,9 @@ const it = {
   "haproxy.manageCertificates": "Gestisci in Certificati",
   "haproxy.certificatesStorageNote":
     "Questa tab mostra solo i file nello storage HAProxy. L'inventario completo è in Certificati.",
+  "haproxy.servedHosts": "Host serviti",
+  "haproxy.noServedHosts": "Nessun host servito da questa istanza.",
+  "haproxy.storageCertificates": "File nello storage HAProxy",
 
   "serverUpdate.title": "Aggiornamenti sistema operativo",
   "serverUpdate.description":
@@ -1969,6 +1972,9 @@ const en: Record<TranslationKey, string> = {
   "haproxy.manageCertificates": "Manage in Certificates",
   "haproxy.certificatesStorageNote":
     "This tab only shows files in HAProxy storage. The full inventory is in Certificates.",
+  "haproxy.servedHosts": "Served hosts",
+  "haproxy.noServedHosts": "No hosts served by this instance.",
+  "haproxy.storageCertificates": "HAProxy storage files",
 
   "serverUpdate.title": "Operating system updates",
   "serverUpdate.description":
