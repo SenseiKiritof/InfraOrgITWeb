@@ -135,6 +135,8 @@ describe("CertificatesPage", () => {
       vi.fn(async (input: RequestInfo | URL) => {
         if (String(input).includes("/api/certificates/overview"))
           return json(overview);
+        if (String(input).includes("/api/certificates/acme/orders"))
+          return json([]);
         throw new Error(`unexpected fetch ${String(input)}`);
       }),
     );
@@ -166,8 +168,10 @@ describe("CertificatesPage", () => {
   it("shows the empty state when no target is monitored", async () => {
     vi.stubGlobal(
       "fetch",
-      vi.fn(async () =>
-        json({
+      vi.fn(async (input: RequestInfo | URL) => {
+        if (String(input).includes("/api/certificates/acme/orders"))
+          return json([]);
+        return json({
           ...overview,
           targets: [],
           totals: {
@@ -179,8 +183,8 @@ describe("CertificatesPage", () => {
             unmanaged: 0,
             expiring30: 0,
           },
-        }),
-      ),
+        });
+      }),
     );
 
     renderPage();
@@ -191,7 +195,11 @@ describe("CertificatesPage", () => {
   it("alerts when the overview fails", async () => {
     vi.stubGlobal(
       "fetch",
-      vi.fn(async () => json({ detail: "boom" }, 500)),
+      vi.fn(async (input: RequestInfo | URL) => {
+        if (String(input).includes("/api/certificates/acme/orders"))
+          return json([]);
+        return json({ detail: "boom" }, 500);
+      }),
     );
 
     renderPage();
@@ -205,6 +213,8 @@ describe("CertificatesPage", () => {
       vi.fn(async (input: RequestInfo | URL) => {
         if (String(input).includes("/api/certificates/overview"))
           return json(overview);
+        if (String(input).includes("/api/certificates/acme/orders"))
+          return json([]);
         throw new Error(`unexpected fetch ${String(input)}`);
       }),
     );
@@ -219,6 +229,31 @@ describe("CertificatesPage", () => {
     expect(within(dialog).getByText("Common name")).toBeInTheDocument();
     expect(
       within(dialog).getByRole("button", { name: "Generate certificate" }),
+    ).toBeInTheDocument();
+  });
+
+  it("opens the ACME request modal with domains and create order", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        if (String(input).includes("/api/certificates/overview"))
+          return json(overview);
+        if (String(input).includes("/api/certificates/acme/orders"))
+          return json([]);
+        throw new Error(`unexpected fetch ${String(input)}`);
+      }),
+    );
+
+    renderPage();
+
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Request ACME" }),
+    );
+
+    const dialog = screen.getByRole("form", { name: "New ACME order" });
+    expect(within(dialog).getByText("Domains")).toBeInTheDocument();
+    expect(
+      within(dialog).getByRole("button", { name: "Create order" }),
     ).toBeInTheDocument();
   });
 
@@ -255,6 +290,7 @@ describe("CertificatesPage", () => {
       vi.fn(async (input: RequestInfo | URL) => {
         const url = String(input);
         if (url.endsWith("/api/certificates/overview")) return json(overview);
+        if (url.includes("/api/certificates/acme/orders")) return json([]);
         if (url.endsWith("/api/certificates/1"))
           return json(detailFixture(hasStoredKey));
         if (url.endsWith("/api/haproxy/instances")) return json([]);

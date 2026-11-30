@@ -122,6 +122,78 @@ export interface CertificateGenerateInput {
   renewalDays?: number | null;
 }
 
+export interface AcmeChallenge {
+  id: number;
+  domain: string;
+  type: string;
+  token: string;
+  keyAuthorization: string;
+  txtRecordName: string;
+  txtRecordValue: string;
+  status: string;
+  error: string | null;
+}
+
+export interface AcmeOrder {
+  id: number;
+  certificateId: number | null;
+  domains: string[];
+  directoryUrl: string;
+  challengeType: string;
+  status: string;
+  error: string | null;
+  createdAt: string;
+  completedAt: string | null;
+  challenges: AcmeChallenge[];
+}
+
+export interface AcmeOrderInput {
+  certificateId?: number | null;
+  domains: string[];
+  directoryUrl?: string | null;
+  email?: string | null;
+  challengeType?: string | null;
+  autoRenew?: boolean;
+  renewalDays?: number | null;
+  environment?: string | null;
+  owner?: string | null;
+  notes?: string | null;
+}
+
+export function getAcmeOrders(): Promise<AcmeOrder[]> {
+  return apiFetch<AcmeOrder[]>("/api/certificates/acme/orders");
+}
+
+export function createAcmeOrder(
+  input: AcmeOrderInput,
+  csrf: string,
+): Promise<AcmeOrder> {
+  return apiFetch<AcmeOrder>(
+    "/api/certificates/acme/orders",
+    { method: "POST", body: JSON.stringify(input) },
+    csrf,
+  );
+}
+
+export function validateAcmeOrder(
+  id: number,
+  csrf: string,
+): Promise<AcmeOrder> {
+  return apiFetch<AcmeOrder>(
+    `/api/certificates/acme/orders/${id}/validate`,
+    { method: "POST" },
+    csrf,
+  );
+}
+
+export function cancelAcmeOrder(id: number, csrf: string): Promise<AcmeOrder> {
+  return apiFetch<AcmeOrder>(
+    `/api/certificates/acme/orders/${id}/cancel`,
+    { method: "POST" },
+    csrf,
+  );
+}
+
 export function getCertificateOverview(): Promise<CertificateOverview> {
   return apiFetch<CertificateOverview>("/api/certificates/overview");
 }

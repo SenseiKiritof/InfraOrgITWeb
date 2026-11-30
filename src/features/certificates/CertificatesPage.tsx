@@ -1,25 +1,38 @@
 import { ArrowPathIcon } from "@heroicons/react/24/outline";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { type FormEvent, type ReactNode, useState } from "react";
+import {
+  type FormEvent,
+  type ReactNode,
+  type RefObject,
+  useRef,
+  useState,
+} from "react";
 import { useAuth } from "../../app/AuthProvider";
 import { PageHeaderSlot } from "../../components/PageHeaderSlot";
 import {
+  type AcmeChallenge,
+  type AcmeOrder,
+  type AcmeOrderInput,
   adoptCertificate,
   type CertificateDeployment,
   type CertificateDeploymentInput,
   type CertificateDetail,
   type CertificateGenerateInput,
   type CertificateTarget,
+  cancelAcmeOrder,
+  createAcmeOrder,
   createCertificateDeployment,
   deleteCertificateDeployment,
   deployCertificate,
   downloadCertificatePem,
   exportCertificateKey,
   generateCertificate,
+  getAcmeOrders,
   getCertificate,
   getCertificateOverview,
   importCertificate,
   refreshCertificates,
+  validateAcmeOrder,
 } from "../../lib/certificates";
 import { formatDateTime } from "../../lib/format";
 import { getHaproxyInstances } from "../../lib/haproxy";
@@ -70,6 +83,20 @@ const matchColors: Record<string, string> = {
   Unknown: "bg-slate-100 text-slate-700",
 };
 
+const acmeStatusLabels: Record<string, TranslationKey> = {
+  Pending: "certificates.acmeStatus.pending",
+  Completed: "certificates.acmeStatus.completed",
+  Error: "certificates.acmeStatus.error",
+  Cancelled: "certificates.acmeStatus.cancelled",
+};
+
+const acmeStatusColors: Record<string, string> = {
+  Pending: "bg-amber-100 text-amber-950",
+  Completed: "bg-emerald-100 text-emerald-950",
+  Error: "bg-red-100 text-red-950",
+  Cancelled: "bg-slate-100 text-slate-700",
+};
+
 const deploymentStatusLabels: Record<string, TranslationKey> = {
   Pending: "certificates.deploymentStatus.pending",
   Ok: "certificates.deploymentStatus.ok",
@@ -117,6 +144,8 @@ export function CertificatesPage() {
   const [detailId, setDetailId] = useState<number | null>(null);
   const [importOpen, setImportOpen] = useState(false);
   const [generateOpen, setGenerateOpen] = useState(false);
+  const [acmeOpen, setAcmeOpen] = useState(false);
+  const acmeSectionRef = useRef<HTMLDivElement>(null);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -216,6 +245,13 @@ export function CertificatesPage() {
                 className="rounded-md border border-slate-300 px-3 py-1.5 text-sm"
               >
                 {t("certificates.import")}
+              </button>
+              <button
+                type="button"
+                onClick={() => setAcmeOpen(true)}
+                className="rounded-md border border-slate-300 px-3 py-1.5 text-sm"
+              >
+                {t("certificates.acmeRequest")}
               </button>
             </div>
           ) : undefined
@@ -484,6 +520,12 @@ export function CertificatesPage() {
         </>
       )}
 
+      <AcmeOrdersSection
+        csrf={csrf}
+        canManage={isAdmin}
+        containerRef={acmeSectionRef}
+      />
+
       {detailId !== null && (
         <DetailModal
           id={detailId}
@@ -527,6 +569,24 @@ export function CertificatesPage() {
             setGenerateOpen(false);
             setMessage(t("certificates.generateSuccess"));
             setDetailId(detail.id);
+          }}
+        />
+      )}
+
+      {acmeOpen && (
+        <AcmeRequestModal
+          csrf={csrf}
+          onClose={() => setAcmeOpen(false)}
+          onCreated={async () => {
+            await queryClient.invalidateQueries({
+              queryKey: ["certificates", "acme-orders"],
+            });
+            setAcmeOpen(false);
+            setMessage(t("certificates.acmeCreated"));
+            acmeSectionRef.current?.scrollIntoView({
+              behavior: "smooth",
+              block: "start",
+            });
           }}
         />
       )}
@@ -1659,6 +1719,412 @@ function ImportModal({
             className="rounded-md border border-transparent bg-slate-900 px-3 py-1.5 text-sm font-medium text-white disabled:opacity-40"
           >
             {t("certificates.importSubmit")}
+          </button>
+        </div>
+      </form>
+    </div>
+  );
+}
+
+function AcmeOrdersSection({
+  csrf,
+  canManage,
+  containerRef,
+}: {
+  csrf: string;
+  canManage: boolean;
+  containerRef: RefObject<HTMLDivElement | null>;
+}) {
+  const { t, language } = useI18n();
+  const queryClient = useQueryClient();
+  const [busy, setBusy] = useState<number | null>(null);
+  const [copied, setCopied] = useState<number | null>(null);
+  const [message, setMessage] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const orders = useQuery({
+    queryKey: ["certificates", "acme-orders"],
+    queryFn: getAcmeOrders,
+    refetchInterval: 15_000,
+  });
+
+  const copy = (challenge: AcmeChallenge) => {
+    navigator.clipboard.writeText(challenge.txtRecordValue).then(
+      () => setCopied(challenge.id),
+      () => undefined,
+    );
+  };
+
+  const validate = (order: AcmeOrder) => {
+    setBusy(order.id);
+    setMessage(null);
+    setError(null);
+    void (async () => {
+      try {
+        const updated = await validateAcmeOrder(order.id, csrf);
+        await queryClient.invalidateQueries({
+          queryKey: ["certificates", "acme-orders"],
+        });
+        await queryClient.invalidateQueries({
+          queryKey: ["certificates", "overview"],
+        });
+        if (updated.status === "Completed") {
+          await queryClient.invalidateQueries({ queryKey: ["certificates"] });
+          setMessage(t("certificates.acmeValidated"));
+        } else {
+          setError(t("certificates.acmeValidateError"));
+        }
+      } catch {
+        setError(t("certificates.acmeValidateError"));
+      } finally {
+        setBusy(null);
+      }
+    })();
+  };
+
+  const cancel = (order: AcmeOrder) => {
+    if (!window.confirm(t("certificates.acmeCancelConfirm"))) return;
+    setBusy(order.id);
+    setMessage(null);
+    setError(null);
+    void (async () => {
+      try {
+        await cancelAcmeOrder(order.id, csrf);
+        await queryClient.invalidateQueries({
+          queryKey: ["certificates", "acme-orders"],
+        });
+      } catch {
+        setError(t("certificates.acmeValidateError"));
+      } finally {
+        setBusy(null);
+      }
+    })();
+  };
+
+  const rows = orders.data ?? [];
+
+  return (
+    <div
+      ref={containerRef}
+      className="space-y-2 rounded-lg border border-slate-200 bg-white p-4"
+    >
+      <h2 className="text-sm font-semibold">{t("certificates.acmeOrders")}</h2>
+
+      {message && <p className="text-xs text-emerald-900">{message}</p>}
+      {error && (
+        <p role="alert" className="text-xs text-red-700">
+          {error}
+        </p>
+      )}
+      {orders.isLoading && (
+        <p className="text-xs text-slate-500">{t("certificates.loading")}</p>
+      )}
+      {orders.error && (
+        <p role="alert" className="text-xs text-red-700">
+          {t("certificates.error")}
+        </p>
+      )}
+      {!orders.isLoading && !orders.error && rows.length === 0 && (
+        <p className="text-xs text-slate-500">
+          {t("certificates.acmeNoOrders")}
+        </p>
+      )}
+
+      <ul className="space-y-3">
+        {rows.map((order) => (
+          <li
+            key={order.id}
+            className="space-y-2 rounded border border-slate-200 p-3 text-xs"
+          >
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="font-mono">{order.domains}</span>
+              <Badge
+                colors={acmeStatusColors}
+                labels={acmeStatusLabels}
+                value={order.status}
+                title={order.error ?? undefined}
+              />
+              <span className="font-mono text-slate-500">
+                {order.directoryUrl}
+              </span>
+              <span className="text-slate-500">
+                {order.createdAt
+                  ? formatDateTime(order.createdAt, language)
+                  : t("certificates.na")}
+              </span>
+              {order.completedAt && (
+                <span className="text-slate-500">
+                  {formatDateTime(order.completedAt, language)}
+                </span>
+              )}
+              {canManage &&
+                (order.status === "Pending" || order.status === "Error") && (
+                  <button
+                    type="button"
+                    disabled={busy === order.id}
+                    onClick={() => validate(order)}
+                    className="underline disabled:opacity-40"
+                  >
+                    {t("certificates.acmeValidate")}
+                  </button>
+                )}
+              {canManage && order.status === "Pending" && (
+                <button
+                  type="button"
+                  disabled={busy === order.id}
+                  onClick={() => cancel(order)}
+                  className="underline disabled:opacity-40"
+                >
+                  {t("certificates.acmeCancel")}
+                </button>
+              )}
+            </div>
+
+            {order.error && <p className="text-red-700">{order.error}</p>}
+
+            {order.challenges.length > 0 && (
+              <div className="space-y-1">
+                <p className="text-slate-500">{t("certificates.acmeTxt")}</p>
+                <ul className="space-y-1">
+                  {order.challenges.map((challenge) => (
+                    <li
+                      key={challenge.id}
+                      className="flex flex-wrap items-center gap-2"
+                    >
+                      <span className="font-mono">{challenge.domain}</span>
+                      <span className="font-mono">
+                        {challenge.txtRecordName}
+                      </span>
+                      <span className="break-all font-mono">
+                        {challenge.txtRecordValue}
+                      </span>
+                      <Badge
+                        colors={acmeStatusColors}
+                        labels={acmeStatusLabels}
+                        value={challenge.status}
+                        title={challenge.error ?? undefined}
+                      />
+                      <button
+                        type="button"
+                        onClick={() => copy(challenge)}
+                        className="underline"
+                      >
+                        {t("certificates.acmeCopy")}
+                      </button>
+                      {copied === challenge.id && (
+                        <span className="text-emerald-900">
+                          {t("certificates.acmeCopied")}
+                        </span>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+function AcmeRequestModal({
+  csrf,
+  onClose,
+  onCreated,
+}: {
+  csrf: string;
+  onClose: () => void;
+  onCreated: (order: AcmeOrder) => Promise<void>;
+}) {
+  const { t } = useI18n();
+  const [values, setValues] = useState({
+    domains: "",
+    directoryUrl: "",
+    email: "",
+    environment: "",
+    owner: "",
+    notes: "",
+    autoRenew: false,
+    renewalDays: "",
+  });
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const update = (key: keyof typeof values, value: string | boolean) =>
+    setValues((current) => ({ ...current, [key]: value }));
+
+  const submit = async (event: FormEvent) => {
+    event.preventDefault();
+    const domains = values.domains
+      .split(/[,\n]/)
+      .map((value) => value.trim())
+      .filter((value) => value.length > 0);
+    if (domains.length === 0) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const input: AcmeOrderInput = {
+        domains,
+        directoryUrl: values.directoryUrl.trim() || null,
+        email: values.email.trim() || null,
+        challengeType: "Dns01",
+        autoRenew: values.autoRenew,
+        renewalDays: values.renewalDays ? Number(values.renewalDays) : null,
+        environment: values.environment || null,
+        owner: values.owner || null,
+        notes: values.notes || null,
+      };
+      const order = await createAcmeOrder(input, csrf);
+      await onCreated(order);
+    } catch (cause) {
+      setError(
+        cause instanceof Error
+          ? cause.message
+          : t("certificates.acmeValidateError"),
+      );
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const field = "w-full rounded border border-slate-300 px-2 py-1 text-sm";
+
+  return (
+    <div className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-900/40 p-4">
+      <form
+        onSubmit={(event) => void submit(event)}
+        aria-label={t("certificates.acmeTitle")}
+        className="flex max-h-[calc(100vh-2rem)] w-full max-w-xl flex-col overflow-hidden rounded-lg bg-white shadow-xl"
+      >
+        <div className="flex shrink-0 items-start justify-between gap-4 border-b border-slate-200 px-5 py-4">
+          <div>
+            <h2 className="text-sm font-semibold">
+              {t("certificates.acmeTitle")}
+            </h2>
+            <p className="mt-1 text-xs text-slate-500">
+              {t("certificates.acmeHint")}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="rounded-md border border-slate-300 px-3 py-1 text-sm"
+          >
+            {t("certificates.cancel")}
+          </button>
+        </div>
+
+        <div className="min-h-0 flex-1 space-y-2 overflow-y-auto px-5 py-4 text-sm">
+          <label className="block">
+            <span className="text-xs text-slate-500">
+              {t("certificates.acmeDomains")}
+            </span>
+            <textarea
+              required
+              value={values.domains}
+              onChange={(event) => update("domains", event.target.value)}
+              rows={2}
+              className={field}
+            />
+          </label>
+          <label className="block">
+            <span className="text-xs text-slate-500">
+              {t("certificates.acmeDirectory")}
+            </span>
+            <input
+              value={values.directoryUrl}
+              onChange={(event) => update("directoryUrl", event.target.value)}
+              placeholder="https://.../directory"
+              className={field}
+            />
+          </label>
+          <label className="block">
+            <span className="text-xs text-slate-500">
+              {t("certificates.acmeEmail")}
+            </span>
+            <input
+              type="email"
+              value={values.email}
+              onChange={(event) => update("email", event.target.value)}
+              className={field}
+            />
+          </label>
+          <div className="grid gap-2 sm:grid-cols-2">
+            <label className="block">
+              <span className="text-xs text-slate-500">
+                {t("certificates.environment")}
+              </span>
+              <input
+                value={values.environment}
+                onChange={(event) => update("environment", event.target.value)}
+                className={field}
+              />
+            </label>
+            <label className="block">
+              <span className="text-xs text-slate-500">
+                {t("certificates.owner")}
+              </span>
+              <input
+                value={values.owner}
+                onChange={(event) => update("owner", event.target.value)}
+                className={field}
+              />
+            </label>
+          </div>
+          <label className="block">
+            <span className="text-xs text-slate-500">
+              {t("certificates.notes")}
+            </span>
+            <textarea
+              value={values.notes}
+              onChange={(event) => update("notes", event.target.value)}
+              rows={2}
+              className={field}
+            />
+          </label>
+          <div className="flex flex-wrap items-center gap-4">
+            <label className="flex items-center gap-2 text-sm">
+              <input
+                type="checkbox"
+                checked={values.autoRenew}
+                onChange={(event) => update("autoRenew", event.target.checked)}
+              />
+              {t("certificates.autoRenew")}
+            </label>
+            <label className="flex items-center gap-2 text-sm">
+              {t("certificates.renewalDays")}
+              <input
+                type="number"
+                min={1}
+                value={values.renewalDays}
+                onChange={(event) => update("renewalDays", event.target.value)}
+                className="w-20 rounded border border-slate-300 px-2 py-1 text-sm"
+              />
+            </label>
+          </div>
+
+          {error && (
+            <p role="alert" className="text-red-700">
+              {error}
+            </p>
+          )}
+        </div>
+
+        <div className="flex shrink-0 items-center justify-end gap-2 border-t border-slate-200 px-5 py-3">
+          <button
+            type="button"
+            onClick={onClose}
+            className="rounded-md border border-slate-300 px-3 py-1.5 text-sm"
+          >
+            {t("certificates.cancel")}
+          </button>
+          <button
+            type="submit"
+            disabled={busy}
+            className="rounded-md border border-transparent bg-slate-900 px-3 py-1.5 text-sm font-medium text-white disabled:opacity-40"
+          >
+            {t("certificates.acmeCreate")}
           </button>
         </div>
       </form>
