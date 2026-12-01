@@ -12,7 +12,7 @@ const event: AuditEvent = {
   targetType: "ServerApplication",
   targetId: 7,
   serverId: 3,
-  targetHost: "db.internal",
+  targetHost: "db.example",
   targetPort: 5432,
   localPort: 15432,
   outcome: "Ok",
@@ -78,7 +78,7 @@ describe("getAuditEvents", () => {
 describe("formatAuditTarget", () => {
   it("mostra host, porta locale, entità e server", () => {
     expect(formatAuditTarget(event)).toBe(
-      "db.internal:5432 · local:15432 · Applicazione #7 · server #3",
+      "db.example:5432 · local:15432 · Applicazione #7 · server #3",
     );
   });
 
@@ -86,27 +86,27 @@ describe("formatAuditTarget", () => {
     expect(
       formatAuditTarget({
         ...event,
-        serverName: "ws101tskm",
-        serverAddress: "10.4.14.39",
-        targetLabel: "be-lh-sys",
+        serverName: "srv-alpha",
+        serverAddress: "203.0.113.39",
+        targetLabel: "test-app",
       }),
     ).toBe(
-      "db.internal:5432 · local:15432 · Applicazione be-lh-sys · ws101tskm (10.4.14.39)",
+      "db.example:5432 · local:15432 · Applicazione test-app · srv-alpha (203.0.113.39)",
     );
     expect(
       formatAuditTarget({
         ...event,
         targetType: "Server",
         targetId: 3,
-        targetLabel: "ws001tskm (10.4.14.40)",
+        targetLabel: "srv-beta (203.0.113.40)",
         serverId: 3,
-        serverName: "ws001tskm",
-        serverAddress: "10.4.14.40",
+        serverName: "srv-beta",
+        serverAddress: "203.0.113.40",
         targetHost: null,
         targetPort: null,
         localPort: null,
       }),
-    ).toBe("ws001tskm (10.4.14.40)");
+    ).toBe("srv-beta (203.0.113.40)");
     expect(
       formatAuditTarget({
         ...event,

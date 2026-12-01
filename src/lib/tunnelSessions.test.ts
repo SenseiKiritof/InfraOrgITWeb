@@ -15,7 +15,7 @@ const session: TunnelSession = {
   mode: "Local",
   transport: "Client",
   localPort: 15432,
-  targetHost: "db.internal",
+  targetHost: "db.example",
   targetPort: 5432,
   remotePort: null,
   startedAt: "2026-11-10T09:15:00Z",
@@ -49,7 +49,7 @@ describe("getTunnelSessions", () => {
 describe("formatTunnelForward", () => {
   it("mostra la porta locale verso la destinazione per Local", () => {
     expect(formatTunnelForward(session)).toBe(
-      "127.0.0.1:15432 → db.internal:5432",
+      "127.0.0.1:15432 → db.example:5432",
     );
   });
 
