@@ -137,7 +137,7 @@ export interface AcmeChallenge {
 export interface AcmeOrder {
   id: number;
   certificateId: number | null;
-  domains: string[];
+  domains: string;
   directoryUrl: string;
   challengeType: string;
   status: string;
@@ -323,10 +323,19 @@ export async function exportCertificateKey(
   csrf: string,
   reason: string,
 ): Promise<void> {
+  const token = await apiFetch<{ token: string; expiresAtUtc: string }>(
+    `/api/certificates/${id}/private-key/export-token`,
+    { method: "POST" },
+    csrf,
+  );
   const response = await fetch(`/api/certificates/${id}/private-key/export`, {
     method: "POST",
     credentials: "include",
-    headers: { "Content-Type": "application/json", "X-CSRF-Token": csrf },
+    headers: {
+      "Content-Type": "application/json",
+      "X-CSRF-Token": csrf,
+      "X-Export-Token": token.token,
+    },
     body: JSON.stringify({ reason }),
   });
   if (!response.ok)

@@ -349,11 +349,13 @@ export function CertificatesPage() {
             />
           </div>
 
-          <AcmeOrdersSection
-            csrf={csrf}
-            canManage={isAdmin}
-            containerRef={acmeSectionRef}
-          />
+          {isAdmin && (
+            <AcmeOrdersSection
+              csrf={csrf}
+              canManage={isAdmin}
+              containerRef={acmeSectionRef}
+            />
+          )}
 
           {data.targets.length === 0 ? (
             <div className="rounded-lg border border-slate-200 bg-white p-6 text-sm text-slate-600">
@@ -1881,17 +1883,16 @@ function AcmeOrdersSection({
                   {formatDateTime(order.completedAt, language)}
                 </span>
               )}
-              {canManage &&
-                (order.status === "Pending" || order.status === "Error") && (
-                  <button
-                    type="button"
-                    disabled={busy === order.id}
-                    onClick={() => validate(order)}
-                    className="underline disabled:opacity-40"
-                  >
-                    {t("certificates.acmeValidate")}
-                  </button>
-                )}
+              {canManage && order.status === "Pending" && (
+                <button
+                  type="button"
+                  disabled={busy === order.id}
+                  onClick={() => validate(order)}
+                  className="underline disabled:opacity-40"
+                >
+                  {t("certificates.acmeValidate")}
+                </button>
+              )}
               {canManage && order.status === "Pending" && (
                 <button
                   type="button"
