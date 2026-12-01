@@ -43,6 +43,7 @@ const ICONS: Record<string, Icon> = {
   "/audit": ShieldExclamationIcon,
   "/tunnels": ArrowsRightLeftIcon,
   "/approvals": CheckBadgeIcon,
+  "/certificates": ShieldCheckIcon,
 };
 
 const FALLBACK = Squares2X2Icon;

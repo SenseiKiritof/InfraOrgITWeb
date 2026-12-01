@@ -17,14 +17,14 @@ function session(overrides: Partial<TunnelSession> = {}): TunnelSession {
     username: "mario",
     clientId: "42",
     serverId: 93,
-    serverName: "db001tskm",
+    serverName: "db001",
     application: "mysql",
     serviceId: null,
     serviceName: null,
     mode: "Local",
     transport: "Client",
     localPort: 3306,
-    targetHost: "10.31.184.184",
+    targetHost: "203.0.113.10",
     targetPort: 3306,
     remotePort: null,
     startedAt: "2026-11-17T10:00:00Z",
@@ -40,7 +40,7 @@ function service(id: number, name: string) {
     serverId: 93,
     name,
     mode: "Local" as const,
-    targetHost: "10.31.184.184",
+    targetHost: "203.0.113.10",
     targetPort: 5432,
     localPort: 5432,
     remotePort: null,
@@ -56,20 +56,20 @@ function server(
 ): DesktopTunnelServer {
   return {
     serverId: 93,
-    serverName: "db001tskm",
-    environmentLabel: "Fastweb / INT",
-    sshHost: "10.31.184.184",
+    serverName: "db001",
+    environmentLabel: "Test / INT",
+    sshHost: "203.0.113.10",
     sshPort: 22,
-    username: "x3solutions",
+    username: "test-user",
     jump: null,
     jumps: [],
     targets: [
       {
         serverApplicationId: 78,
         applicationId: 87,
-        application: "be-lh-sys",
+        application: "test-app",
         version: "1.0.0",
-        targetHost: "10.31.184.184",
+        targetHost: "203.0.113.10",
         targetPort: 58020,
         suggestedLocalPort: 58020,
       },
@@ -78,7 +78,7 @@ function server(
         applicationId: 88,
         application: "mysql",
         version: "8.4",
-        targetHost: "10.31.184.184",
+        targetHost: "203.0.113.10",
         targetPort: 3306,
         suggestedLocalPort: 3306,
       },
@@ -95,12 +95,12 @@ function active(
     id: "t1",
     url: "https://localhost:8443",
     instanceName: "Locale Caddy",
-    serverName: "db001tskm",
+    serverName: "db001",
     application: "mysql",
     serviceId: null,
     mode: "Local",
     kind: "Tcp",
-    targetHost: "10.31.184.184",
+    targetHost: "203.0.113.10",
     targetPort: 3306,
     localPort: 3306,
     remotePort: null,
@@ -115,7 +115,7 @@ describe("filterTunnelSessions", () => {
       session(),
       session({
         id: 2,
-        serverName: "ws101tskm",
+        serverName: "web001",
         application: "nginx",
         localPort: 8080,
       }),
@@ -137,9 +137,9 @@ describe("filterTunnelServers", () => {
   });
 
   it("limita target e servizi alla corrispondenza", () => {
-    const byApplication = filterTunnelServers([server()], "be-lh-sys");
+    const byApplication = filterTunnelServers([server()], "test-app");
     expect(byApplication[0].targets).toHaveLength(1);
-    expect(byApplication[0].targets[0].application).toBe("be-lh-sys");
+    expect(byApplication[0].targets[0].application).toBe("test-app");
     expect(byApplication[0].services).toHaveLength(0);
 
     const byService = filterTunnelServers([server()], "postgres");
