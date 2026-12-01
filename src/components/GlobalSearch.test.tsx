@@ -45,7 +45,7 @@ beforeEach(() => {
     {
       type: "provider",
       id: 1,
-      name: "Fastweb",
+      name: "Test Alpha",
       detail: null,
       href: "/providers/1",
     },
@@ -64,21 +64,21 @@ describe("GlobalSearch", () => {
       {
         type: "provider",
         id: 1,
-        name: "Fastweb",
+        name: "Test Alpha",
         detail: null,
         href: "/providers/1",
       },
       {
         type: "provider",
         id: 2,
-        name: "Fastbee",
+        name: "Test Beta",
         detail: null,
         href: "/providers/2",
       },
       {
         type: "provider",
         id: 3,
-        name: "FastVerify",
+        name: "Test Gamma",
         detail: null,
         href: "/providers/3",
       },
@@ -88,17 +88,17 @@ describe("GlobalSearch", () => {
     renderSearch();
 
     const input = screen.getByRole("combobox", { name: "Cerca" });
-    fireEvent.change(input, { target: { value: "fast" } });
-    await screen.findByRole("option", { name: /Fastweb/ });
+    fireEvent.change(input, { target: { value: "test" } });
+    await screen.findByRole("option", { name: /Test Alpha/ });
 
     fireEvent.keyDown(input, { key: "ArrowDown" });
-    const second = screen.getByRole("option", { name: /Fastbee/ });
+    const second = screen.getByRole("option", { name: /Test Beta/ });
     expect(second).toHaveAttribute("aria-selected", "true");
     expect(second).toHaveClass("listbox-option-active");
     await waitFor(() => expect(scrollIntoView).toHaveBeenCalled());
 
     fireEvent.keyDown(input, { key: "ArrowUp" });
-    expect(screen.getByRole("option", { name: /Fastweb/ })).toHaveAttribute(
+    expect(screen.getByRole("option", { name: /Test Alpha/ })).toHaveAttribute(
       "aria-selected",
       "true",
     );
@@ -113,11 +113,11 @@ describe("GlobalSearch", () => {
     renderSearch();
 
     fireEvent.change(screen.getByRole("combobox", { name: "Cerca" }), {
-      target: { value: "fast" },
+      target: { value: "test" },
     });
 
-    await waitFor(() => expect(mockedSearch).toHaveBeenCalledWith("fast"));
-    const option = await screen.findByRole("option", { name: /Fastweb/ });
+    await waitFor(() => expect(mockedSearch).toHaveBeenCalledWith("test"));
+    const option = await screen.findByRole("option", { name: /Test Alpha/ });
     expect(option).toHaveTextContent("Provider");
 
     fireEvent.click(option);

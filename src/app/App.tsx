@@ -35,7 +35,9 @@ import {
   ProjectDetailPage,
   ProjectsPage,
 } from "../features/catalog/ProjectsPage";
+import { CertificatesPage } from "../features/certificates/CertificatesPage";
 import { HaproxyPage } from "../features/haproxy/HaproxyPage";
+import { HomeCertificates } from "../features/home/HomeCertificates";
 import {
   EnvironmentDetailPage,
   EnvironmentsPage,
@@ -129,6 +131,7 @@ function AuthenticatedApp() {
             <Route path="servers" element={<ServersPage />} />
             <Route path="servers/:id" element={<ServerDetailPage />} />
             <Route path="haproxy" element={<HaproxyPage />} />
+            <Route path="certificates" element={<CertificatesPage />} />
             <Route
               path="users"
               element={
@@ -435,6 +438,7 @@ function HomePage() {
           name: `${session?.user.name ?? ""} ${session?.user.surname ?? ""}`,
         })}
       </p>
+      <HomeCertificates />
       {menus.isLoading && (
         <p className="mt-6 text-sm text-slate-500">{t("app.homeLoading")}</p>
       )}
