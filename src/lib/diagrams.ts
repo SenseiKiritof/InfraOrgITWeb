@@ -13,6 +13,8 @@ export interface TopologyApplication {
   applicationName: string;
   versionNumber: string;
   exposedPort: number;
+  type: string;
+  runtime: string | null;
   projects: TopologyProject[];
 }
 
@@ -58,9 +60,29 @@ export interface TopologyProxyConnection {
   routes: TopologyProxyRoute[];
 }
 
+export interface TopologyVirtualHost {
+  environmentId: number;
+  host: string;
+  // Proxy servers serving the host; empty = external host.
+  entryServerIds: number[];
+}
+
+export interface TopologyDependency {
+  id: number;
+  sourceServerApplicationId: number;
+  url: string;
+  description: string | null;
+  host: string | null;
+  hostEnvironmentId: number | null;
+  targetServerApplicationId: number | null;
+  proxyRouteIds: number[];
+}
+
 export interface Topology {
   providers: TopologyProvider[];
   proxyConnections: TopologyProxyConnection[];
+  virtualHosts?: TopologyVirtualHost[];
+  dependencies?: TopologyDependency[];
 }
 
 export type DiagramScopeType = "Provider" | "ProviderEnvironment" | "Project";
@@ -69,7 +91,8 @@ export type DiagramNodeType =
   | "Provider"
   | "ProviderEnvironment"
   | "Server"
-  | "ServerApplication";
+  | "ServerApplication"
+  | "VirtualHost";
 
 export interface DiagramScopeItem {
   scopeType: DiagramScopeType;
@@ -90,6 +113,8 @@ export interface Diagram {
 export interface DiagramNode {
   nodeType: DiagramNodeType;
   entityId: number;
+  // Host for VirtualHost nodes, "" for the other types.
+  entityKey?: string;
   x: number;
   y: number;
   width: number | null;

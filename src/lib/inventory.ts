@@ -256,3 +256,47 @@ export function saveEntity(
 export function deleteEntity(path: string, csrfToken: string): Promise<void> {
   return apiFetch<void>(path, { method: "DELETE" }, csrfToken);
 }
+
+export interface ServerApplicationDependency {
+  id: number;
+  sourceServerApplicationId: number;
+  url: string;
+  description: string | null;
+}
+
+export interface ServerApplicationDependencyInput {
+  sourceServerApplicationId: number;
+  url: string;
+  description: string | null;
+}
+
+const DEPENDENCIES_PATH = "/api/server-application-dependencies";
+
+export function getServerApplicationDependencies(
+  serverApplicationId: number,
+): Promise<Paged<ServerApplicationDependency>> {
+  return paged<ServerApplicationDependency>(
+    `${DEPENDENCIES_PATH}?serverApplicationId=${serverApplicationId}`,
+  );
+}
+
+export function getServerApplicationDependency(
+  id: number,
+): Promise<ServerApplicationDependency> {
+  return apiFetch<ServerApplicationDependency>(`${DEPENDENCIES_PATH}/${id}`);
+}
+
+export function saveServerApplicationDependency(
+  id: number | null,
+  input: ServerApplicationDependencyInput,
+  csrfToken: string,
+): Promise<unknown> {
+  return saveEntity(DEPENDENCIES_PATH, id, input, csrfToken);
+}
+
+export function deleteServerApplicationDependency(
+  id: number,
+  csrfToken: string,
+): Promise<void> {
+  return deleteEntity(`${DEPENDENCIES_PATH}/${id}`, csrfToken);
+}
