@@ -174,7 +174,9 @@ describe("HomeResources", () => {
     expect(screen.getByText(/Servers to check/)).toBeTruthy();
     expect(screen.getAllByText("web-1").length).toBeGreaterThan(0);
     expect(screen.getByText("Uptime")).toBeTruthy();
-    expect(screen.getByText("Swap")).toBeTruthy();
+    expect(screen.getAllByText("Swap").length).toBeGreaterThanOrEqual(2);
+    expect(screen.getByText("12.5%")).toBeTruthy();
+    expect(screen.getByText("1 / 8 GB")).toBeTruthy();
   });
 
   it("mostra il vuoto quando non ci sono server", async () => {
