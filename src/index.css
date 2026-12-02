@@ -193,7 +193,9 @@ body {
   background: var(--graph-server-background);
 }
 .graph-node-application {
+  position: relative;
   display: flex;
+  justify-content: center;
   flex-direction: column;
   gap: 2px;
   padding: 4px 8px;
@@ -203,22 +205,44 @@ body {
   box-shadow: 0 1px 2px rgb(15 23 42 / 0.08);
 }
 .graph-header {
-  padding: 2px 8px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 8px;
   overflow: hidden;
   color: #fff;
   font-size: 11px;
   font-weight: 600;
-  text-overflow: ellipsis;
   white-space: nowrap;
 }
+/* Heights must match HEADER in src/lib/buildGraph.ts. */
 .graph-header-provider {
+  height: 72px;
   background: var(--graph-provider-header);
+  font-size: 44px;
+  font-weight: 700;
 }
 .graph-header-environment {
+  height: 60px;
   background: var(--graph-environment-header);
+  font-size: 36px;
+  font-weight: 700;
 }
 .graph-header-server {
+  height: 28px;
   background: var(--graph-server-header);
+}
+.graph-header-env-test {
+  background: #ddff00;
+  color: #0f172a;
+}
+.graph-header-env-int {
+  background: #00eeff;
+  color: #0f172a;
+}
+.graph-header-env-prod {
+  background: #00ff19;
+  color: #0f172a;
 }
 .graph-project {
   padding: 1px 6px;

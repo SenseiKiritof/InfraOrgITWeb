@@ -13,6 +13,8 @@ export interface TopologyApplication {
   applicationName: string;
   versionNumber: string;
   exposedPort: number;
+  type: string;
+  runtime: string | null;
   projects: TopologyProject[];
 }
 

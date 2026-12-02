@@ -8,7 +8,7 @@ import {
   useEdgesState,
   useNodesState,
 } from "@xyflow/react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { useAuth } from "../../app/AuthProvider";
 import { PageHeader } from "../../components/page";
@@ -115,7 +115,24 @@ export function DiagramPage() {
   const [error, setError] = useState<string | null>(null);
   const [added, setAdded] = useState<AddedDiagramNode[] | null>(null);
   const [showAddedDetails, setShowAddedDetails] = useState(false);
+  const [showAllEdges, setShowAllEdges] = useState(false);
+  const [layoutVersion, setLayoutVersion] = useState(0);
   const synced = useRef<string | null>(null);
+
+  // Hidden edges stay in state so Save still persists all of them.
+  const visibleEdges = useMemo(() => {
+    if (showAllEdges) return edges;
+    const selectedIds = new Set(
+      nodes.filter((node) => node.selected).map((node) => node.id),
+    );
+    const parentOf = new Map(nodes.map((node) => [node.id, node.parentId]));
+    const touched = (id: string) =>
+      selectedIds.has(id) || selectedIds.has(parentOf.get(id) ?? "");
+    return edges.map((edge) => ({
+      ...edge,
+      hidden: !(touched(edge.source) || touched(edge.target)),
+    }));
+  }, [edges, nodes, showAllEdges]);
 
   useEffect(() => {
     if (!graphQuery.data) return;
@@ -176,6 +193,17 @@ export function DiagramPage() {
       await saveEdges(graph.diagram.id, payloadEdges, csrf);
       setMessage(t("diagrams.layoutSaved"));
     });
+
+  const rearrange = () => {
+    const graph = graphQuery.data;
+    if (!graph) return;
+    const built = buildGraph(graph.topology, [], []);
+    setNodes(built.nodes);
+    setEdges(built.edges);
+    setSelected(null);
+    // Remount so the fitView prop frames the new layout.
+    setLayoutVersion((version) => version + 1);
+  };
 
   const saveAs = () =>
     run(async () => {
@@ -342,6 +370,22 @@ export function DiagramPage() {
           </button>
           <button
             type="button"
+            onClick={rearrange}
+            title={t("diagrams.rearrangeHint")}
+            className="rounded-md border border-slate-300 px-3 py-1.5 text-sm"
+          >
+            {t("diagrams.rearrange")}
+          </button>
+          <label className="flex items-center gap-1.5 text-sm">
+            <input
+              type="checkbox"
+              checked={showAllEdges}
+              onChange={(event) => setShowAllEdges(event.target.checked)}
+            />
+            {t("diagrams.allConnections")}
+          </label>
+          <button
+            type="button"
             onClick={toggleFullscreen}
             className="rounded-md border border-slate-300 px-3 py-1.5 text-sm"
           >
@@ -417,8 +461,9 @@ export function DiagramPage() {
           <p className="p-4 text-sm text-slate-500">{t("diagrams.loading")}</p>
         ) : (
           <ReactFlow
+            key={layoutVersion}
             nodes={nodes}
-            edges={edges}
+            edges={visibleEdges}
             nodeTypes={graphNodeTypes}
             edgeTypes={graphEdgeTypes}
             onNodesChange={onNodesChange}
