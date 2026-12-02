@@ -1,3 +1,4 @@
+import { GlobeAltIcon } from "@heroicons/react/24/outline";
 import { Handle, Position } from "@xyflow/react";
 import { siDocker } from "simple-icons";
 import type { GraphNodeData } from "../../lib/buildGraph";
@@ -188,7 +189,23 @@ export function ApplicationNode({ data }: { data: GraphNodeData }) {
   );
 }
 
+export function VirtualHostNode({ data }: { data: GraphNodeData }) {
+  return (
+    <div
+      className={`graph-node graph-node-vhost${
+        data.external ? " graph-node-vhost-external" : ""
+      }`}
+      title={data.label}
+    >
+      <Anchors source target />
+      <GlobeAltIcon width={14} height={14} className="shrink-0" />
+      <span className="min-w-0 truncate">{data.label}</span>
+    </div>
+  );
+}
+
 export const nodeTypes = {
+  VirtualHostNode,
   ProviderNode,
   EnvironmentNode,
   ServerNode,

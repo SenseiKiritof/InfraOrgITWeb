@@ -614,3 +614,186 @@ describe("buildGraph entrance columns and application edges", () => {
     }
   });
 });
+
+describe("virtual hosts and dependencies", () => {
+  const entryKey = nodeKey("VirtualHost", 10, "app.example.test");
+  const externalKey = nodeKey("VirtualHost", 10, "ext.example.test");
+  const base = topology.providers[0].environments[0];
+  const withVhosts: Topology = {
+    ...topology,
+    providers: [
+      {
+        ...topology.providers[0],
+        environments: [
+          {
+            ...base,
+            servers: [
+              base.servers[0],
+              {
+                ...base.servers[1],
+                applications: [
+                  {
+                    ...base.servers[0].applications[0],
+                    id: 31,
+                    applicationName: "Other",
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+      },
+    ],
+    virtualHosts: [
+      { environmentId: 10, host: "ext.example.test", entryServerIds: [] },
+      { environmentId: 10, host: "zeta.example.test", entryServerIds: [20] },
+      { environmentId: 10, host: "app.example.test", entryServerIds: [20] },
+    ],
+    dependencies: [
+      {
+        id: 1,
+        sourceServerApplicationId: 31,
+        url: "https://app.example.test/api/items",
+        description: "items",
+        host: "app.example.test",
+        hostEnvironmentId: 10,
+        targetServerApplicationId: 30,
+        proxyRouteIds: [50],
+      },
+      {
+        id: 2,
+        sourceServerApplicationId: 30,
+        url: "http://other.example.test:9000/x",
+        description: null,
+        host: null,
+        hostEnvironmentId: null,
+        targetServerApplicationId: 31,
+        proxyRouteIds: [],
+      },
+      {
+        id: 3,
+        sourceServerApplicationId: 30,
+        url: "https://ext.example.test/",
+        description: null,
+        host: "ext.example.test",
+        hostEnvironmentId: 10,
+        targetServerApplicationId: null,
+        proxyRouteIds: [],
+      },
+      {
+        id: 4,
+        sourceServerApplicationId: 999,
+        url: "https://app.example.test/",
+        description: null,
+        host: "app.example.test",
+        hostEnvironmentId: 10,
+        targetServerApplicationId: null,
+        proxyRouteIds: [],
+      },
+      {
+        id: 5,
+        sourceServerApplicationId: 30,
+        url: "https://unknown.example.test/",
+        description: null,
+        host: null,
+        hostEnvironmentId: null,
+        targetServerApplicationId: null,
+        proxyRouteIds: [],
+      },
+    ],
+  };
+  const graph = buildGraph(withVhosts);
+  const find = (id: string) => graph.nodes.find((n) => n.id === id);
+  const edge = (id: string) => graph.edges.find((e) => e.id === id);
+
+  it("places entry hosts left and external hosts right inside the environment", () => {
+    const environment = find(nodeKey("ProviderEnvironment", 10));
+    const servers = [20, 21].map((id) => find(nodeKey("Server", id)));
+    const entry = find(entryKey);
+    const external = find(externalKey);
+    expect(entry?.parentId).toBe(environment?.id);
+    for (const server of servers) {
+      expect(entry?.position.x).toBeLessThan(server?.position.x ?? 0);
+      expect(external?.position.x ?? 0).toBeGreaterThanOrEqual(
+        (server?.position.x ?? 0) + Number(server?.style?.width),
+      );
+    }
+    expect(
+      (external?.position.x ?? 0) + Number(external?.style?.width),
+    ).toBeLessThanOrEqual(Number(environment?.style?.width));
+    expect(entry?.data.external).toBe(false);
+    expect(external?.data.external).toBe(true);
+    expect(entry?.data.entityKey).toBe("app.example.test");
+  });
+
+  it("sorts hosts and does not overlap them", () => {
+    const column = graph.nodes
+      .filter((n) => n.data.nodeType === "VirtualHost" && !n.data.external)
+      .sort((a, b) => a.position.y - b.position.y);
+    expect(column.map((n) => n.data.label)).toEqual([
+      "app.example.test",
+      "zeta.example.test",
+    ]);
+    const [first, second] = column;
+    expect(second.position.y).toBeGreaterThanOrEqual(
+      first.position.y + Number(first.style?.height),
+    );
+  });
+
+  it("restores saved vhost positions by host", () => {
+    const saved = graph.nodes.map((n) => ({
+      nodeType: n.data.nodeType,
+      entityId: n.data.entityId,
+      entityKey: n.data.entityKey,
+      x: n.position.x + (n.id === entryKey ? 5 : 0),
+      y: n.position.y,
+      width: null,
+      height: null,
+      collapsed: false,
+    }));
+    const restored = buildGraph(withVhosts, saved);
+    const before = find(entryKey)?.position.x ?? 0;
+    expect(restored.nodes.find((n) => n.id === entryKey)?.position.x).toBe(
+      before + 5,
+    );
+  });
+
+  it("links each vhost to the proxy of its entry servers", () => {
+    const link = edge("vh:10:app.example.test:20");
+    expect(link?.source).toBe(entryKey);
+    expect(link?.target).toBe(nodeKey("Server", 20));
+    expect(edge("vh:10:zeta.example.test:20")).toBeDefined();
+    expect(graph.edges.some((e) => e.id.startsWith("vh:10:ext"))).toBe(false);
+  });
+
+  it("builds dependency edges via vhost with their chain", () => {
+    const dep = edge("dep:1");
+    expect(dep?.source).toBe(nodeKey("ServerApplication", 31));
+    expect(dep?.target).toBe(entryKey);
+    expect(dep?.data?.kind).toBe("dependency");
+    expect(dep?.label).toBe("/api/items — items");
+    expect(dep?.data?.targetAppNodeId).toBe(nodeKey("ServerApplication", 30));
+    expect(dep?.data?.chainEdgeIds).toEqual([
+      "vh:10:app.example.test:20",
+      edgeKey(40, "ServerApplication", 30),
+    ]);
+    expect(edge(edgeKey(40, "ServerApplication", 30))).toBeDefined();
+  });
+
+  it("builds direct dependency edges to the resolved application", () => {
+    const dep = edge("dep:2");
+    expect(dep?.target).toBe(nodeKey("ServerApplication", 31));
+    expect(dep?.data?.chainEdgeIds).toEqual([]);
+    expect(edge("dep:3")?.target).toBe(externalKey);
+  });
+
+  it("skips dependencies whose nodes are not in the graph", () => {
+    expect(edge("dep:4")).toBeUndefined();
+    expect(edge("dep:5")).toBeUndefined();
+  });
+
+  it("works with topologies without the new arrays", () => {
+    const kinds = buildGraph(topology).edges.map((e) => e.data?.kind);
+    expect(kinds.every((kind) => kind === "proxy")).toBe(true);
+  });
+});

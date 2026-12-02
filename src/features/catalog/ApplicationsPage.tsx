@@ -28,8 +28,17 @@ import type {
   Project,
   Server,
   ServerApplication,
+  ServerApplicationDependency,
 } from "../../lib/inventory";
-import { deleteEntity, listOf, paged, saveEntity } from "../../lib/inventory";
+import {
+  deleteEntity,
+  deleteServerApplicationDependency,
+  getServerApplicationDependencies,
+  listOf,
+  paged,
+  saveEntity,
+  saveServerApplicationDependency,
+} from "../../lib/inventory";
 import type {
   ApplicationActionConfig,
   CommandTemplate,
@@ -745,6 +754,23 @@ export function ApplicationDetailPage() {
           onClose={() => setQueryDeployment(null)}
         />
       )}
+      {deployments.data?.items.map((deployment) => (
+        <NestedSection
+          key={deployment.id}
+          title={t("dependencies.title", {
+            server: serversById.get(deployment.serverId)?.name ?? "",
+            port: deployment.exposedPort,
+          })}
+        >
+          <OutboundCallsSection
+            deployment={deployment}
+            canWrite={adminServers.some(
+              (server) => server.id === deployment.serverId,
+            )}
+            csrfToken={csrf}
+          />
+        </NestedSection>
+      ))}
       <EntitySection
         title={t("common.environments")}
         rows={environmentRows}
@@ -1349,6 +1375,80 @@ function QueryParamSection({
       onSave={save}
       onDelete={remove}
       createLabel={t("applications.newQueryParam")}
+    />
+  );
+}
+
+function OutboundCallsSection({
+  deployment,
+  canWrite,
+  csrfToken,
+}: {
+  deployment: ServerApplication;
+  canWrite: boolean;
+  csrfToken: string;
+}) {
+  const queryClient = useQueryClient();
+  const { t } = useI18n();
+  const calls = useQuery({
+    queryKey: ["server-application-dependencies", deployment.id],
+    queryFn: () => getServerApplicationDependencies(deployment.id),
+  });
+
+  // Dependencies feed the diagram graph as well.
+  const refresh = async () => {
+    await queryClient.invalidateQueries({
+      queryKey: ["server-application-dependencies", deployment.id],
+    });
+    await queryClient.invalidateQueries({ queryKey: ["diagram-graph"] });
+  };
+
+  const save = async (
+    row: ServerApplicationDependency | null,
+    values: FormValues,
+  ) => {
+    await saveServerApplicationDependency(
+      row?.id ?? null,
+      {
+        sourceServerApplicationId: deployment.id,
+        url: values.url.trim(),
+        description: values.description.trim() || null,
+      },
+      csrfToken,
+    );
+    await refresh();
+  };
+
+  const remove = async (row: ServerApplicationDependency) => {
+    await deleteServerApplicationDependency(row.id, csrfToken);
+    await refresh();
+  };
+
+  return (
+    <EntitySection
+      rows={calls.data?.items}
+      columns={[
+        { key: "url", label: t("dependencies.url"), render: (row) => row.url },
+        {
+          key: "description",
+          label: t("common.description"),
+          render: (row) => row.description ?? "—",
+        },
+      ]}
+      fields={[
+        {
+          name: "url",
+          label: t("dependencies.url"),
+          required: true,
+        },
+        { name: "description", label: t("common.description") },
+      ]}
+      empty={{ url: "", description: "" }}
+      toForm={(row) => ({ url: row.url, description: row.description ?? "" })}
+      canWrite={canWrite}
+      onSave={save}
+      onDelete={remove}
+      createLabel={t("dependencies.add")}
     />
   );
 }

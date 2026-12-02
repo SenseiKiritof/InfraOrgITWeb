@@ -14,7 +14,7 @@ import { useAuth } from "../../app/AuthProvider";
 import { PageHeader } from "../../components/page";
 import type { ApiError } from "../../lib/api";
 import type { GraphEdgeData, GraphNodeData } from "../../lib/buildGraph";
-import { buildGraph } from "../../lib/buildGraph";
+import { buildGraph, nodeKey } from "../../lib/buildGraph";
 import {
   type AddedDiagramNode,
   addedDiagramNodes,
@@ -38,6 +38,16 @@ import { useServerAccess } from "../../lib/useServerAccess";
 import { nodeTypes as graphNodeTypes } from "./GraphNodes";
 import { edgeTypes as graphEdgeTypes } from "./ProxyEdge";
 
+const SHOW_ALL_EDGES_KEY = "infraorgit.diagram.showAllEdges";
+
+function readShowAllEdges(): boolean {
+  try {
+    return localStorage.getItem(SHOW_ALL_EDGES_KEY) !== "false";
+  } catch {
+    return true;
+  }
+}
+
 function toPayload(nodes: Node<GraphNodeData>[]): DiagramNode[] {
   return nodes.map((node) => {
     const data = node.data;
@@ -51,6 +61,7 @@ function toPayload(nodes: Node<GraphNodeData>[]): DiagramNode[] {
     return {
       nodeType: data.nodeType,
       entityId: data.entityId,
+      entityKey: data.entityKey,
       x: node.position.x,
       y: node.position.y,
       width,
@@ -115,7 +126,7 @@ export function DiagramPage() {
   const [error, setError] = useState<string | null>(null);
   const [added, setAdded] = useState<AddedDiagramNode[] | null>(null);
   const [showAddedDetails, setShowAddedDetails] = useState(false);
-  const [showAllEdges, setShowAllEdges] = useState(false);
+  const [showAllEdges, setShowAllEdges] = useState(readShowAllEdges);
   const [layoutVersion, setLayoutVersion] = useState(0);
   const synced = useRef<string | null>(null);
 
@@ -128,11 +139,33 @@ export function DiagramPage() {
     const parentOf = new Map(nodes.map((node) => [node.id, node.parentId]));
     const touched = (id: string) =>
       selectedIds.has(id) || selectedIds.has(parentOf.get(id) ?? "");
+    const byDependency = (edge: Edge<GraphEdgeData>) =>
+      edge.data?.kind === "dependency" &&
+      selectedIds.has(edge.data.targetAppNodeId ?? "");
+    const chain = new Set(
+      edges
+        .filter(byDependency)
+        .flatMap((edge) => edge.data?.chainEdgeIds ?? []),
+    );
     return edges.map((edge) => ({
       ...edge,
-      hidden: !(touched(edge.source) || touched(edge.target)),
+      hidden: !(
+        touched(edge.source) ||
+        touched(edge.target) ||
+        byDependency(edge) ||
+        chain.has(edge.id)
+      ),
     }));
   }, [edges, nodes, showAllEdges]);
+
+  const changeShowAllEdges = (value: boolean) => {
+    setShowAllEdges(value);
+    try {
+      localStorage.setItem(SHOW_ALL_EDGES_KEY, String(value));
+    } catch {
+      // Storage unavailable: the choice lasts for this page only.
+    }
+  };
 
   useEffect(() => {
     if (!graphQuery.data) return;
@@ -175,7 +208,11 @@ export function DiagramPage() {
 
       const payloadNodes = toPayload(nodes);
 
-      const payloadEdges: DiagramEdge[] = edges.map((edge) => {
+      // Virtual host and dependency edges are derived, never persisted.
+      const persisted = edges.filter(
+        (edge) => (edge.data?.kind ?? "proxy") === "proxy",
+      );
+      const payloadEdges: DiagramEdge[] = persisted.map((edge) => {
         const data = edge.data;
         if (!data) throw new Error(t("diagrams.edgeWithoutData"));
         return {
@@ -296,6 +333,8 @@ export function DiagramPage() {
     });
 
   const canDeleteNode = (node: GraphNodeData) => {
+    // Virtual hosts are derived from the proxy configuration.
+    if (node.nodeType === "VirtualHost") return false;
     if (node.nodeType === "Provider" || node.nodeType === "ProviderEnvironment")
       return isSystemAdmin;
     return adminEnvironmentIds.includes(node.environmentId);
@@ -380,7 +419,7 @@ export function DiagramPage() {
             <input
               type="checkbox"
               checked={showAllEdges}
-              onChange={(event) => setShowAllEdges(event.target.checked)}
+              onChange={(event) => changeShowAllEdges(event.target.checked)}
             />
             {t("diagrams.allConnections")}
           </label>
@@ -431,7 +470,7 @@ export function DiagramPage() {
           {showAddedDetails && (
             <ul className="mt-2 space-y-1 border-t border-emerald-200 pt-2 text-xs">
               {added.map((node) => (
-                <li key={`${node.nodeType}:${node.entityId}`}>
+                <li key={nodeKey(node.nodeType, node.entityId, node.entityKey)}>
                   <span className="font-medium">
                     {addedTypeLabel(node.nodeType)}
                   </span>

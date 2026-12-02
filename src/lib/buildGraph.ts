@@ -6,19 +6,25 @@ import type {
   DiagramNodeType,
   Topology,
   TopologyApplication,
+  TopologyDependency,
   TopologyEnvironment,
   TopologyProject,
   TopologyProvider,
   TopologyProxyConnection,
   TopologyServer,
+  TopologyVirtualHost,
 } from "./diagrams";
 
 export interface GraphNodeData extends Record<string, unknown> {
   label: string;
   nodeType: DiagramNodeType;
   entityId: number;
+  // Host for VirtualHost nodes, "" otherwise.
+  entityKey: string;
   environmentId: number;
   projects: TopologyProject[];
+  // VirtualHost without entry proxy servers.
+  external?: boolean;
   exposedPort?: number;
   applicationType?: string;
   runtime?: string | null;
@@ -32,12 +38,20 @@ export interface GraphEdgeData extends Record<string, unknown> {
   targetHandle: string | null;
   bendX: number | null;
   bendY: number | null;
+  // Only "proxy" edges are persisted.
+  kind?: "proxy" | "virtualHost" | "dependency";
+  // dependency edges: node id of the resolved target application.
+  targetAppNodeId?: string;
+  // dependency edges: edges shown together with it (vhost entry + proxy hops).
+  chainEdgeIds?: string[];
 }
 
 const APP_W = 200;
 const APP_H = 56;
 const PAD = 16;
 const GAP = 12;
+const VHOST_W = 200;
+const VHOST_H = 28;
 const MIN_CONTAINER_W = 160;
 
 // Non-entrance servers without applications: packed in rows below the columns.
@@ -52,8 +66,14 @@ const HEADER: Record<ContainerType, number> = {
   Server: 28,
 };
 
-export function nodeKey(nodeType: DiagramNodeType, entityId: number): string {
-  return `${nodeType}:${entityId}`;
+export function nodeKey(
+  nodeType: DiagramNodeType,
+  entityId: number,
+  entityKey = "",
+): string {
+  return nodeType === "VirtualHost"
+    ? `VirtualHost:${entityId}:${entityKey}`
+    : `${nodeType}:${entityId}`;
 }
 
 export function edgeKey(
@@ -71,6 +91,8 @@ interface Layout {
   descendants: Node<GraphNodeData>[];
   // Columns never mix groups (entrance depth, "rest" or EMPTY_GROUP).
   group?: string;
+  // Virtual host column: entry side (left) or external (right).
+  side?: "left" | "right";
 }
 
 interface Box {
@@ -88,7 +110,10 @@ interface SavedBox {
 
 function indexSaved(savedNodes: DiagramNode[]): Map<string, SavedBox> {
   return new Map(
-    savedNodes.map((node) => [nodeKey(node.nodeType, node.entityId), node]),
+    savedNodes.map((node) => [
+      nodeKey(node.nodeType, node.entityId, node.entityKey ?? ""),
+      node,
+    ]),
   );
 }
 
@@ -346,6 +371,7 @@ function layoutContainer(
       label: spec.label,
       nodeType,
       entityId: spec.entityId,
+      entityKey: "",
       environmentId: spec.environmentId,
       projects: spec.projects,
     },
@@ -385,6 +411,7 @@ function layoutApplication(
         `${application.applicationName} ${application.versionNumber}`.trim(),
       nodeType: "ServerApplication",
       entityId: application.id,
+      entityKey: "",
       environmentId,
       projects: application.projects,
       exposedPort: application.exposedPort,
@@ -395,6 +422,39 @@ function layoutApplication(
     style: { width, height, zIndex: 1 },
   };
   return { rfNode, w: width, h: height, descendants: [] };
+}
+
+function layoutVirtualHost(
+  vhost: TopologyVirtualHost,
+  saved: Map<string, SavedBox>,
+): Layout {
+  const id = nodeKey("VirtualHost", vhost.environmentId, vhost.host);
+  const box = saved.get(id);
+  const width = box?.width ?? VHOST_W;
+  const height = box?.height ?? VHOST_H;
+  const external = vhost.entryServerIds.length === 0;
+  const rfNode: Node<GraphNodeData> = {
+    id,
+    type: "VirtualHostNode",
+    data: {
+      label: vhost.host,
+      nodeType: "VirtualHost",
+      entityId: vhost.environmentId,
+      entityKey: vhost.host,
+      environmentId: vhost.environmentId,
+      projects: [],
+      external,
+    },
+    position: box ? { x: box.x, y: box.y } : { x: 0, y: 0 },
+    style: { width, height, zIndex: 1 },
+  };
+  return {
+    rfNode,
+    w: width,
+    h: height,
+    descendants: [],
+    side: external ? "right" : "left",
+  };
 }
 
 function layoutServer(
@@ -433,7 +493,47 @@ const ENVIRONMENT_CHAR_W = 20;
 const titleWidth = (label: string, charW: number) =>
   Math.max(MIN_CONTAINER_W, label.length * charW + PAD * 2);
 
+// Virtual hosts: entry ones in a column left of the servers, external ones right.
 function arrangeEnvironment(
+  boxes: Box[],
+  header: number,
+  maxColH: number,
+): { w: number; h: number } {
+  const left = boxes.filter((box) => box.layout.side === "left");
+  const right = boxes.filter((box) => box.layout.side === "right");
+  const body = boxes.filter((box) => !box.layout.side);
+  const size = arrangeServers(body, header, maxColH);
+  if (left.length === 0 && right.length === 0) return size;
+
+  const column = (items: Box[]) => {
+    let y = header + PAD;
+    for (const box of items) {
+      box.y = y;
+      y += box.layout.h + GAP;
+    }
+    return {
+      w: Math.max(0, ...items.map((box) => box.layout.w)),
+      h: items.length > 0 ? y - GAP + PAD : 0,
+    };
+  };
+  const leftSize = column(left);
+  const rightSize = column(right);
+  const bodyW = body.length > 0 ? size.w - PAD * 2 : 0;
+
+  let x = PAD;
+  for (const box of left) box.x = x;
+  if (left.length > 0) x += leftSize.w + GAP;
+  for (const box of body) box.x += x - PAD;
+  if (body.length > 0) x += bodyW + GAP;
+  for (const box of right) box.x = x;
+  if (right.length > 0) x += rightSize.w + GAP;
+  return {
+    w: x - GAP + PAD,
+    h: Math.max(size.h, leftSize.h, rightSize.h),
+  };
+}
+
+function arrangeServers(
   boxes: Box[],
   header: number,
   maxColH: number,
@@ -480,12 +580,17 @@ function layoutProvider(
   provider: TopologyProvider,
   saved: Map<string, SavedBox>,
   connections: TopologyProxyConnection[],
+  virtualHosts: TopologyVirtualHost[],
 ): Layout {
   const withServers = provider.environments.map((environment) => ({
     environment,
     servers: orderServers(environment.servers, connections).map(
       ({ server, group }) => layoutServer(server, environment.id, saved, group),
     ),
+    vhosts: virtualHosts
+      .filter((vhost) => vhost.environmentId === environment.id)
+      .sort((a, b) => byName(a.host, b.host))
+      .map((vhost) => layoutVirtualHost(vhost, saved)),
   }));
   const servers = withServers.flatMap((entry) => entry.servers);
   // Aim for a roughly 16:9 provider box with the environments side by side:
@@ -494,7 +599,11 @@ function layoutProvider(
     let width = PAD * 2;
     let height = 0;
     for (const entry of withServers) {
-      const boxes = entry.servers.map((layout) => ({ layout, x: 0, y: 0 }));
+      const boxes = [...entry.vhosts, ...entry.servers].map((layout) => ({
+        layout,
+        x: 0,
+        y: 0,
+      }));
       const size = arrangeEnvironment(boxes, HEADER.ProviderEnvironment, colH);
       width += size.w + GAP;
       height = Math.max(height, size.h);
@@ -520,7 +629,12 @@ function layoutProvider(
     ...withServers.filter((entry) => entry.servers.length === 0),
   ];
   const environments = ordered.map((entry) =>
-    layoutEnvironment(entry.environment, entry.servers, maxColH, saved),
+    layoutEnvironment(
+      entry.environment,
+      [...entry.vhosts, ...entry.servers],
+      maxColH,
+      saved,
+    ),
   );
   return layoutContainer(
     {
@@ -584,7 +698,7 @@ interface Endpoint {
 // Edges leave from the proxy application; WAF/gateway servers have none.
 function sourceEndpoint(
   server: TopologyServer | undefined,
-  connection: TopologyProxyConnection,
+  connection: Pick<TopologyProxyConnection, "sourceServerId" | "routes">,
 ): Endpoint {
   const fallback: Endpoint = {
     nodeType: "Server",
@@ -611,6 +725,156 @@ function mappedPort(mappedTo: string | null): number | null {
   return /^\d+$/.test(tail) ? Number(tail) : null;
 }
 
+type NodeIndex = Map<string, Node<GraphNodeData>>;
+
+// Derived edge (not persisted): handles come from the node positions.
+function derivedEdge(
+  id: string,
+  sourceId: string,
+  targetId: string,
+  byId: NodeIndex,
+  kind: "virtualHost" | "dependency",
+  extra: { label?: string; data?: Partial<GraphEdgeData> } = {},
+): Edge<GraphEdgeData> | null {
+  const sourceNode = byId.get(sourceId);
+  const targetNode = byId.get(targetId);
+  if (!sourceNode || !targetNode) return null;
+  const sides = nearestSides(
+    absoluteCenter(sourceNode, byId),
+    absoluteCenter(targetNode, byId),
+  );
+  const stroke =
+    kind === "dependency"
+      ? "var(--edge-dependency, #7c3aed)"
+      : "var(--edge-vhost, #0d9488)";
+  const [targetType, targetEntityId] = targetId.split(":");
+  const { data, ...rest } = extra;
+  return {
+    id,
+    source: sourceId,
+    target: targetId,
+    type: "proxy",
+    zIndex: 1500,
+    markerEnd: { type: MarkerType.ArrowClosed, color: stroke },
+    sourceHandle: `s-${sides.source}`,
+    targetHandle: `t-${sides.target}`,
+    style: {
+      stroke,
+      strokeDasharray: kind === "dependency" ? "2 4" : undefined,
+    },
+    ...rest,
+    data: {
+      kind,
+      proxyConnectionId: 0,
+      targetNodeType: targetType as DiagramNodeType,
+      targetEntityId: Number(targetEntityId),
+      sourceHandle: null,
+      targetHandle: null,
+      bendX: null,
+      bendY: null,
+      ...data,
+    },
+  };
+}
+
+const vhostEdgeId = (environmentId: number, host: string, serverId: number) =>
+  `vh:${environmentId}:${host}:${serverId}`;
+
+function virtualHostEdges(
+  topology: Topology,
+  byId: NodeIndex,
+  serversById: Map<number, TopologyServer>,
+): Edge<GraphEdgeData>[] {
+  const edges: Edge<GraphEdgeData>[] = [];
+  for (const vhost of topology.virtualHosts ?? []) {
+    for (const serverId of vhost.entryServerIds) {
+      const routes = topology.proxyConnections
+        .filter((connection) => connection.sourceServerId === serverId)
+        .flatMap((connection) =>
+          connection.routes.filter((route) => route.virtualHost === vhost.host),
+        );
+      const target = sourceEndpoint(serversById.get(serverId), {
+        sourceServerId: serverId,
+        routes,
+      });
+      const edge = derivedEdge(
+        vhostEdgeId(vhost.environmentId, vhost.host, serverId),
+        nodeKey("VirtualHost", vhost.environmentId, vhost.host),
+        nodeKey(target.nodeType, target.entityId),
+        byId,
+        "virtualHost",
+      );
+      if (edge) edges.push(edge);
+    }
+  }
+  return edges;
+}
+
+function dependencyLabel(dependency: TopologyDependency): string {
+  let path = dependency.url;
+  try {
+    path = new URL(dependency.url).pathname;
+  } catch {
+    // Keep the raw URL when it does not parse.
+  }
+  return dependency.description ? `${path} — ${dependency.description}` : path;
+}
+
+function dependencyEdge(
+  dependency: TopologyDependency,
+  context: {
+    byId: NodeIndex;
+    proxyEdgeIds: Set<string>;
+    vhostEdgeIds: Set<string>;
+    routeEdge: Map<number, string>;
+    routeServer: Map<number, number>;
+  },
+): Edge<GraphEdgeData> | null {
+  const { byId, proxyEdgeIds, vhostEdgeIds, routeEdge, routeServer } = context;
+  const targetAppNodeId =
+    dependency.targetServerApplicationId === null
+      ? undefined
+      : nodeKey("ServerApplication", dependency.targetServerApplicationId);
+  const targetId =
+    dependency.host !== null && dependency.hostEnvironmentId !== null
+      ? nodeKey("VirtualHost", dependency.hostEnvironmentId, dependency.host)
+      : targetAppNodeId;
+  if (!targetId) return null;
+
+  const chainEdgeIds: string[] = [];
+  const firstServer = routeServer.get(dependency.proxyRouteIds[0] ?? 0);
+  if (
+    dependency.host !== null &&
+    dependency.hostEnvironmentId !== null &&
+    firstServer !== undefined
+  ) {
+    const id = vhostEdgeId(
+      dependency.hostEnvironmentId,
+      dependency.host,
+      firstServer,
+    );
+    if (vhostEdgeIds.has(id)) chainEdgeIds.push(id);
+  }
+  for (const routeId of dependency.proxyRouteIds) {
+    const id = routeEdge.get(routeId);
+    if (id && proxyEdgeIds.has(id) && !chainEdgeIds.includes(id)) {
+      chainEdgeIds.push(id);
+    }
+  }
+
+  return derivedEdge(
+    `dep:${dependency.id}`,
+    nodeKey("ServerApplication", dependency.sourceServerApplicationId),
+    targetId,
+    byId,
+    "dependency",
+    {
+      label: dependencyLabel(dependency),
+      data: { targetAppNodeId, chainEdgeIds },
+    },
+  );
+}
+
 export function buildGraph(
   topology: Topology,
   savedNodes: DiagramNode[] = [],
@@ -619,7 +883,12 @@ export function buildGraph(
   const saved = indexSaved(savedNodes);
   const providerLayouts = topology.providers
     .map((provider) =>
-      layoutProvider(provider, saved, topology.proxyConnections),
+      layoutProvider(
+        provider,
+        saved,
+        topology.proxyConnections,
+        topology.virtualHosts ?? [],
+      ),
     )
     .sort((a, b) => b.w * b.h - a.w * a.h);
 
@@ -665,6 +934,15 @@ export function buildGraph(
     ),
   );
 
+  // Route id -> proxy edge showing it / server where its connection starts.
+  const routeEdge = new Map<number, string>();
+  const routeServer = new Map<number, number>();
+  for (const connection of topology.proxyConnections) {
+    for (const route of connection.routes) {
+      routeServer.set(route.id, connection.sourceServerId);
+    }
+  }
+
   for (const connection of topology.proxyConnections) {
     if (!byId.has(nodeKey("Server", connection.sourceServerId))) continue;
     const source = sourceEndpoint(
@@ -702,6 +980,7 @@ export function buildGraph(
       if (!byId.has(nodeKey(targetNodeType, targetEntityId))) continue;
 
       const key = edgeKey(connection.id, targetNodeType, targetEntityId);
+      if (route.id !== 0) routeEdge.set(route.id, key);
       const current = groups.get(key) ?? {
         connectionId: connection.id,
         source,
@@ -770,6 +1049,7 @@ export function buildGraph(
           strokeDasharray: group.direction === "Incoming" ? "6 4" : undefined,
         },
         data: {
+          kind: "proxy",
           proxyConnectionId: group.connectionId,
           targetNodeType: group.targetNodeType,
           targetEntityId: group.targetEntityId,
@@ -782,5 +1062,20 @@ export function buildGraph(
     })
     .filter((edge): edge is Edge<GraphEdgeData> => edge !== null);
 
-  return { nodes, edges };
+  const proxyEdgeIds = new Set(edges.map((edge) => edge.id));
+  const vhostEdges = virtualHostEdges(topology, byId, serversById);
+  const vhostEdgeIds = new Set(vhostEdges.map((edge) => edge.id));
+  const dependencyEdges = (topology.dependencies ?? [])
+    .map((dependency) =>
+      dependencyEdge(dependency, {
+        byId,
+        proxyEdgeIds,
+        vhostEdgeIds,
+        routeEdge,
+        routeServer,
+      }),
+    )
+    .filter((edge): edge is Edge<GraphEdgeData> => edge !== null);
+
+  return { nodes, edges: [...edges, ...vhostEdges, ...dependencyEdges] };
 }

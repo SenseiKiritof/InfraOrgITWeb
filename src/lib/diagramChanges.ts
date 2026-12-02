@@ -6,6 +6,7 @@ import { getLanguage, translate } from "./i18n";
 export interface AddedDiagramNode {
   nodeType: DiagramNodeType;
   entityId: number;
+  entityKey: string;
   label: string;
 }
 
@@ -15,15 +16,22 @@ export function addedDiagramNodes(
   saved: DiagramNode[],
 ): AddedDiagramNode[] {
   const savedKeys = new Set(
-    saved.map((node) => nodeKey(node.nodeType, node.entityId)),
+    saved.map((node) =>
+      nodeKey(node.nodeType, node.entityId, node.entityKey ?? ""),
+    ),
   );
   const added: AddedDiagramNode[] = [];
   for (const node of built) {
     const data = node.data;
-    if (!data || savedKeys.has(nodeKey(data.nodeType, data.entityId))) continue;
+    if (
+      !data ||
+      savedKeys.has(nodeKey(data.nodeType, data.entityId, data.entityKey))
+    )
+      continue;
     added.push({
       nodeType: data.nodeType,
       entityId: data.entityId,
+      entityKey: data.entityKey,
       label: data.label,
     });
   }
@@ -42,6 +50,7 @@ export function addedSummary(
   const applications = nodes.filter(
     (node) => node.nodeType === "ServerApplication",
   ).length;
+  const hosts = nodes.filter((node) => node.nodeType === "VirtualHost").length;
   const parts: string[] = [];
   if (servers > 0) {
     parts.push(
@@ -56,6 +65,15 @@ export function addedSummary(
         applications === 1
           ? t("diagrams.newApplication")
           : t("diagrams.newApplications")
+      }`,
+    );
+  }
+  if (hosts > 0) {
+    parts.push(
+      `${hosts} ${
+        hosts === 1
+          ? t("diagrams.newVirtualHost")
+          : t("diagrams.newVirtualHosts")
       }`,
     );
   }
@@ -77,6 +95,8 @@ export function addedTypeLabel(
       return "Server";
     case "ServerApplication":
       return translate(language, "common.application");
+    case "VirtualHost":
+      return translate(language, "diagrams.virtualHost");
     case "ProviderEnvironment":
       return translate(language, "common.environment");
     default:
