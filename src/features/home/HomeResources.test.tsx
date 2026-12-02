@@ -1,0 +1,197 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { cleanup, render, screen } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { LanguageProvider } from "../../lib/i18n";
+import type {
+  MonitoringOverview,
+  MonitoringSeries,
+} from "../../lib/monitoring";
+import { HomeResources } from "./HomeResources";
+
+const json = (body: unknown, status = 200) =>
+  new Response(JSON.stringify(body), {
+    status,
+    headers: { "Content-Type": "application/json" },
+  });
+
+const series: MonitoringSeries = {
+  resolutionMinutes: 5,
+  points: [
+    {
+      bucket: "2026-11-30T10:00:00Z",
+      cpuPercent: 20,
+      memoryUsedMb: 32000,
+      memoryTotalMb: 65536,
+      memoryPercent: 49,
+      diskUsedGb: 40,
+      diskTotalGb: 100,
+      diskPercent: 40,
+      servers: 2,
+    },
+    {
+      bucket: "2026-11-30T10:05:00Z",
+      cpuPercent: 30,
+      memoryUsedMb: 33000,
+      memoryTotalMb: 65536,
+      memoryPercent: 50,
+      diskUsedGb: 40,
+      diskTotalGb: 100,
+      diskPercent: 40,
+      servers: 2,
+    },
+  ],
+};
+
+const overview: MonitoringOverview = {
+  capturedAtUtc: "2026-11-30T10:05:00Z",
+  thresholds: {
+    cpuWarningPercent: 70,
+    cpuCriticalPercent: 90,
+    memoryWarningPercent: 80,
+    memoryCriticalPercent: 95,
+    swapWarningPercent: 50,
+    swapCriticalPercent: 80,
+    diskWarningPercent: 80,
+    diskCriticalPercent: 90,
+    loadWarningPerCore: 1,
+    loadCriticalPerCore: 2,
+  },
+  totals: {
+    cpuCores: 48,
+    cpuCoresUsed: 12.4,
+    cpuPercent: 25.8,
+    memoryTotalMb: 65536,
+    memoryUsedMb: 32768,
+    memoryPercent: 50,
+    swapTotalMb: 8192,
+    swapUsedMb: 1024,
+    swapPercent: 12.5,
+    diskTotalGb: 100,
+    diskUsedGb: 40,
+    diskPercent: 40,
+    servers: 2,
+    online: 1,
+    warning: 0,
+    critical: 1,
+    offline: 0,
+    unknown: 0,
+  },
+  servers: [
+    {
+      id: 1,
+      name: "web-1",
+      environment: "Prod",
+      status: "Critical",
+      issues: ["cpu"],
+      error: null,
+      cpuPercent: 95,
+      cpuCores: 8,
+      memoryUsedMb: 4096,
+      memoryTotalMb: 8192,
+      memoryPercent: 50,
+      swapUsedMb: 0,
+      swapTotalMb: 2048,
+      swapPercent: 0,
+      diskUsedGb: 40,
+      diskTotalGb: 100,
+      diskPercent: 40,
+      load1: 4.2,
+      load5: 3.1,
+      load15: 2.5,
+      uptimeSeconds: 90000,
+      processCount: 120,
+      capturedAtUtc: "2026-11-30T10:05:00Z",
+    },
+    {
+      id: 2,
+      name: "db-1",
+      environment: "Test",
+      status: "Ok",
+      issues: [],
+      error: null,
+      cpuPercent: 10,
+      cpuCores: 4,
+      memoryUsedMb: 1024,
+      memoryTotalMb: 4096,
+      memoryPercent: 25,
+      swapUsedMb: 0,
+      swapTotalMb: 1024,
+      swapPercent: 0,
+      diskUsedGb: 20,
+      diskTotalGb: 50,
+      diskPercent: 40,
+      load1: 0.4,
+      load5: 0.3,
+      load15: 0.2,
+      uptimeSeconds: 7200,
+      processCount: 80,
+      capturedAtUtc: "2026-11-30T10:05:00Z",
+    },
+  ],
+};
+
+function stubApi(overviewBody: MonitoringOverview | null) {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes("/api/monitoring/overview")) {
+        if (!overviewBody) return json({ detail: "boom" }, 500);
+        return json(overviewBody);
+      }
+      if (url.includes("/api/monitoring/series")) return json(series);
+      return json({}, 404);
+    }),
+  );
+}
+
+function renderResources() {
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
+  return render(
+    <QueryClientProvider client={client}>
+      <LanguageProvider initialLanguage="en">
+        <HomeResources />
+      </LanguageProvider>
+    </QueryClientProvider>,
+  );
+}
+
+describe("HomeResources", () => {
+  afterEach(() => {
+    cleanup();
+    vi.unstubAllGlobals();
+  });
+
+  it("mostra KPI, pannello attenzione e tabella", async () => {
+    stubApi(overview);
+    renderResources();
+
+    expect(await screen.findByText("25.8%")).toBeTruthy();
+    expect(screen.getByText("12.4 / 48 core")).toBeTruthy();
+    expect(screen.getByText("32 / 64 GB")).toBeTruthy();
+    expect(screen.getByText(/Servers to check/)).toBeTruthy();
+    expect(screen.getAllByText("web-1").length).toBeGreaterThan(0);
+    expect(screen.getByText("Uptime")).toBeTruthy();
+    expect(screen.getByText("Swap")).toBeTruthy();
+  });
+
+  it("mostra il vuoto quando non ci sono server", async () => {
+    stubApi({ ...overview, servers: [] });
+    renderResources();
+
+    expect(
+      await screen.findByText("No servers with an SSH credential configured."),
+    ).toBeTruthy();
+    expect(screen.queryByRole("table")).toBeNull();
+  });
+
+  it("mostra l'errore API", async () => {
+    stubApi(null);
+    renderResources();
+
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toContain("Unable to load resources.");
+  });
+});
