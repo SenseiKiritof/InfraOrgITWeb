@@ -38,6 +38,7 @@ import {
 import { CertificatesPage } from "../features/certificates/CertificatesPage";
 import { HaproxyPage } from "../features/haproxy/HaproxyPage";
 import { HomeCertificates } from "../features/home/HomeCertificates";
+import { HomeResources } from "../features/home/HomeResources";
 import {
   EnvironmentDetailPage,
   EnvironmentsPage,
@@ -439,6 +440,7 @@ function HomePage() {
         })}
       </p>
       <HomeCertificates />
+      <HomeResources />
       {menus.isLoading && (
         <p className="mt-6 text-sm text-slate-500">{t("app.homeLoading")}</p>
       )}
