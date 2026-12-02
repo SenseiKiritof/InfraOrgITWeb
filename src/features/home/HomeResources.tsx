@@ -158,7 +158,7 @@ export function HomeResources() {
 
       {overview.data && overview.data.servers.length > 0 && (
         <>
-          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
             <Kpi
               label={t("home.resources.cpu")}
               value={percent(overview.data.totals.cpuPercent)}
@@ -199,6 +199,20 @@ export function HomeResources() {
                 overview.data.totals.diskPercent,
                 overview.data.thresholds.diskWarningPercent,
                 overview.data.thresholds.diskCriticalPercent,
+              )}
+            />
+            <Kpi
+              label={t("home.resources.swap")}
+              value={percent(overview.data.totals.swapPercent)}
+              detail={`${t("home.resources.gbDetail", {
+                used: gigabytes(overview.data.totals.swapUsedMb),
+                total: gigabytes(overview.data.totals.swapTotalMb),
+              })} GB`}
+              percentBar={overview.data.totals.swapPercent}
+              color={barColor(
+                overview.data.totals.swapPercent,
+                overview.data.thresholds.swapWarningPercent,
+                overview.data.thresholds.swapCriticalPercent,
               )}
             />
             <Kpi
