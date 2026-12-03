@@ -40,6 +40,7 @@ const REFRESH_MS = 30000;
 
 type ColumnKey =
   | "name"
+  | "ip"
   | "environment"
   | "status"
   | "cpu"
@@ -52,6 +53,7 @@ type ColumnKey =
 
 const COLUMNS: { key: ColumnKey; label: TranslationKey }[] = [
   { key: "name", label: "home.resources.table.server" },
+  { key: "ip", label: "home.resources.table.ip" },
   { key: "environment", label: "home.resources.table.environment" },
   { key: "status", label: "home.resources.table.status" },
   { key: "cpu", label: "home.resources.table.cpu" },
@@ -73,6 +75,7 @@ const STATUSES: MonitoringStatus[] = [
 
 const EMPTY_FILTERS: Record<ColumnKey, string> = {
   name: "",
+  ip: "",
   environment: "",
   status: "",
   cpu: "",
@@ -241,6 +244,8 @@ export function HomeResources() {
     switch (key) {
       case "name":
         return server.name;
+      case "ip":
+        return server.ipAddress;
       case "environment":
         return server.environment;
       case "status":
@@ -265,6 +270,8 @@ export function HomeResources() {
     switch (key) {
       case "name":
         return server.name;
+      case "ip":
+        return server.ipAddress;
       case "environment":
         return server.environment;
       case "status":
@@ -704,6 +711,9 @@ export function HomeResources() {
                   <tr key={server.id}>
                     <td className="px-3 py-2 font-medium text-slate-900">
                       {server.name}
+                    </td>
+                    <td className="px-3 py-2 text-slate-600 font-mono">
+                      {server.ipAddress || t("home.resources.na")}
                     </td>
                     <td className="px-3 py-2 text-slate-600">
                       {server.environment}

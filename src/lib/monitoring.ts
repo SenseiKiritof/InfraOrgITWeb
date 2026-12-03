@@ -46,6 +46,7 @@ export interface MonitoringTotals {
 export interface MonitoringServer {
   id: number;
   name: string;
+  ipAddress: string;
   environment: string;
   status: MonitoringStatus;
   issues: MonitoringIssue[];
