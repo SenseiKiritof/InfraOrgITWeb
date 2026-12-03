@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { TranslationKey } from "../../lib/i18n";
 import { localeFor, useI18n } from "../../lib/i18n";
 import type {
@@ -36,21 +36,79 @@ const RANGES: { minutes: MonitoringMinutes; key: TranslationKey }[] = [
   { minutes: 10080, key: "home.resources.range.7d" },
 ];
 
+const REFRESH_MS = 30000;
+
+type ColumnKey =
+  | "name"
+  | "environment"
+  | "status"
+  | "cpu"
+  | "memory"
+  | "swap"
+  | "disk"
+  | "load"
+  | "uptime"
+  | "updated";
+
+const COLUMNS: { key: ColumnKey; label: TranslationKey }[] = [
+  { key: "name", label: "home.resources.table.server" },
+  { key: "environment", label: "home.resources.table.environment" },
+  { key: "status", label: "home.resources.table.status" },
+  { key: "cpu", label: "home.resources.table.cpu" },
+  { key: "memory", label: "home.resources.table.memory" },
+  { key: "swap", label: "home.resources.table.swap" },
+  { key: "disk", label: "home.resources.table.disk" },
+  { key: "load", label: "home.resources.table.load" },
+  { key: "uptime", label: "home.resources.table.uptime" },
+  { key: "updated", label: "home.resources.table.updated" },
+];
+
+const STATUSES: MonitoringStatus[] = [
+  "Ok",
+  "Warning",
+  "Critical",
+  "Offline",
+  "Unknown",
+];
+
+const EMPTY_FILTERS: Record<ColumnKey, string> = {
+  name: "",
+  environment: "",
+  status: "",
+  cpu: "",
+  memory: "",
+  swap: "",
+  disk: "",
+  load: "",
+  uptime: "",
+  updated: "",
+};
+
+type SortState = { key: ColumnKey; dir: "asc" | "desc" };
+
 export function HomeResources() {
   const { language, t } = useI18n();
   const [minutes, setMinutes] = useState<MonitoringMinutes>(1440);
+  const [now, setNow] = useState(() => Date.now());
+  const [filters, setFilters] =
+    useState<Record<ColumnKey, string>>(EMPTY_FILTERS);
+  const [sort, setSort] = useState<SortState | null>(null);
   const overview = useQuery({
     queryKey: ["monitoring", "overview"],
     queryFn: getMonitoringOverview,
-    refetchInterval: 30000,
+    refetchInterval: REFRESH_MS,
   });
   const series = useQuery({
     queryKey: ["monitoring", "series", minutes],
     queryFn: () => getMonitoringSeries(minutes),
     refetchInterval: 60000,
   });
+  useEffect(() => {
+    const id = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(id);
+  }, []);
 
-  const formatTime = (value: string | null) => {
+  const formatTime = (value: string | number | null) => {
     if (!value) return "—";
     const date = new Date(value);
     if (Number.isNaN(date.getTime())) return "—";
@@ -120,6 +178,94 @@ export function HomeResources() {
     if (server.status === "Offline") return t("home.resources.unreachable");
     return "";
   };
+  const secondsLeft =
+    overview.dataUpdatedAt > 0
+      ? Math.max(
+          0,
+          Math.ceil((overview.dataUpdatedAt + REFRESH_MS - now) / 1000),
+        )
+      : null;
+  const refreshing = overview.isFetching || series.isFetching;
+
+  const cellText = (server: MonitoringServer, key: ColumnKey) => {
+    switch (key) {
+      case "name":
+        return server.name;
+      case "environment":
+        return server.environment;
+      case "status":
+        return statusLabel(server.status);
+      case "cpu":
+        return percent(server.cpuPercent);
+      case "memory":
+        return percent(server.memoryPercent);
+      case "swap":
+        return percent(server.swapPercent);
+      case "disk":
+        return percent(server.diskPercent);
+      case "load":
+        return number(server.load1, 2);
+      case "uptime":
+        return uptime(server.uptimeSeconds);
+      case "updated":
+        return formatTime(server.capturedAtUtc);
+    }
+  };
+  const sortValue = (server: MonitoringServer, key: ColumnKey) => {
+    switch (key) {
+      case "name":
+        return server.name;
+      case "environment":
+        return server.environment;
+      case "status":
+        return STATUS_ORDER[server.status];
+      case "cpu":
+        return server.cpuPercent ?? -1;
+      case "memory":
+        return server.memoryPercent ?? -1;
+      case "swap":
+        return server.swapPercent ?? -1;
+      case "disk":
+        return server.diskPercent ?? -1;
+      case "load":
+        return server.load1 ?? -1;
+      case "uptime":
+        return server.uptimeSeconds ?? -1;
+      case "updated":
+        return server.capturedAtUtc
+          ? Date.parse(server.capturedAtUtc) || -1
+          : -1;
+    }
+  };
+  const hasFilters = Object.values(filters).some(
+    (value) => value.trim() !== "",
+  );
+  const visibleServers = sortedServers.filter((server) =>
+    COLUMNS.every(({ key }) => {
+      const needle = filters[key].trim().toLowerCase();
+      if (!needle) return true;
+      const haystack = key === "status" ? server.status : cellText(server, key);
+      return haystack.toLowerCase().includes(needle);
+    }),
+  );
+  if (sort) {
+    const direction = sort.dir === "asc" ? 1 : -1;
+    visibleServers.sort((a, b) => {
+      const left = sortValue(a, sort.key);
+      const right = sortValue(b, sort.key);
+      const compared =
+        typeof left === "number" && typeof right === "number"
+          ? left - right
+          : String(left).localeCompare(String(right), localeFor(language));
+      return compared * direction || a.name.localeCompare(b.name);
+    });
+  }
+  const toggleSort = (key: ColumnKey) =>
+    setSort((current) =>
+      current?.key === key
+        ? { key, dir: current.dir === "asc" ? "desc" : "asc" }
+        : { key, dir: "asc" },
+    );
 
   return (
     <section className="space-y-3">
@@ -132,13 +278,34 @@ export function HomeResources() {
             {t("home.resources.subtitle")}
           </p>
         </div>
-        {overview.data?.capturedAtUtc && (
+        <div className="flex flex-col items-end gap-1">
           <p className="text-xs text-slate-500">
             {t("home.resources.updated", {
-              time: formatTime(overview.data.capturedAtUtc),
+              time: formatTime(overview.dataUpdatedAt),
             })}
           </p>
-        )}
+          <div className="flex items-center gap-2 text-xs text-slate-500">
+            <span className="tabular-nums">
+              {overview.isFetching
+                ? t("home.resources.updating")
+                : secondsLeft == null
+                  ? "—"
+                  : t("home.resources.nextUpdate", { seconds: secondsLeft })}
+            </span>
+            <button
+              type="button"
+              onClick={() => {
+                void overview.refetch();
+                void series.refetch();
+              }}
+              disabled={refreshing}
+              aria-label={t("home.resources.refresh")}
+              className="rounded-md border border-slate-300 px-2 py-1 text-xs text-slate-700 hover:bg-slate-100 disabled:opacity-50"
+            >
+              {t("home.resources.refresh")}
+            </button>
+          </div>
+        </div>
       </div>
 
       {overview.isLoading && (
@@ -311,44 +478,113 @@ export function HomeResources() {
             </div>
           </div>
 
+          {hasFilters && (
+            <div className="flex justify-end">
+              <button
+                type="button"
+                onClick={() => setFilters(EMPTY_FILTERS)}
+                className="rounded-md border border-slate-300 px-2 py-1 text-xs text-slate-700 hover:bg-slate-100"
+              >
+                {t("home.resources.clearFilters")}
+              </button>
+            </div>
+          )}
+
           <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white">
             <table className="min-w-full text-sm">
               <thead className="bg-slate-50 text-left text-xs uppercase tracking-wide text-slate-500">
                 <tr>
-                  <th className="px-3 py-2 font-medium">
-                    {t("home.resources.table.server")}
-                  </th>
-                  <th className="px-3 py-2 font-medium">
-                    {t("home.resources.table.environment")}
-                  </th>
-                  <th className="px-3 py-2 font-medium">
-                    {t("home.resources.table.status")}
-                  </th>
-                  <th className="px-3 py-2 font-medium">
-                    {t("home.resources.table.cpu")}
-                  </th>
-                  <th className="px-3 py-2 font-medium">
-                    {t("home.resources.table.memory")}
-                  </th>
-                  <th className="px-3 py-2 font-medium">
-                    {t("home.resources.table.swap")}
-                  </th>
-                  <th className="px-3 py-2 font-medium">
-                    {t("home.resources.table.disk")}
-                  </th>
-                  <th className="px-3 py-2 font-medium">
-                    {t("home.resources.table.load")}
-                  </th>
-                  <th className="px-3 py-2 font-medium">
-                    {t("home.resources.table.uptime")}
-                  </th>
-                  <th className="px-3 py-2 font-medium">
-                    {t("home.resources.table.updated")}
-                  </th>
+                  {COLUMNS.map((column) => {
+                    const active = sort?.key === column.key;
+                    return (
+                      <th
+                        key={column.key}
+                        className="px-3 py-2 font-medium"
+                        aria-sort={
+                          active
+                            ? sort.dir === "asc"
+                              ? "ascending"
+                              : "descending"
+                            : "none"
+                        }
+                      >
+                        <button
+                          type="button"
+                          onClick={() => toggleSort(column.key)}
+                          aria-label={t("home.resources.sort", {
+                            column: t(column.label),
+                          })}
+                          className="flex items-center gap-1 uppercase tracking-wide hover:text-slate-900"
+                        >
+                          {t(column.label)}
+                          {active && (
+                            <span aria-hidden="true">
+                              {sort.dir === "asc" ? "↑" : "↓"}
+                            </span>
+                          )}
+                        </button>
+                      </th>
+                    );
+                  })}
+                </tr>
+                <tr>
+                  {COLUMNS.map((column) => (
+                    <th key={column.key} className="px-3 pb-2 font-normal">
+                      {column.key === "status" ? (
+                        <select
+                          value={filters.status}
+                          onChange={(event) =>
+                            setFilters((current) => ({
+                              ...current,
+                              status: event.target.value,
+                            }))
+                          }
+                          aria-label={t("home.resources.filter", {
+                            column: t(column.label),
+                          })}
+                          className="w-full rounded border border-slate-300 bg-white px-1 py-0.5 text-xs normal-case"
+                        >
+                          <option value="">
+                            {t("home.resources.filterAll")}
+                          </option>
+                          {STATUSES.map((status) => (
+                            <option key={status} value={status}>
+                              {statusLabel(status)}
+                            </option>
+                          ))}
+                        </select>
+                      ) : (
+                        <input
+                          type="search"
+                          value={filters[column.key]}
+                          onChange={(event) =>
+                            setFilters((current) => ({
+                              ...current,
+                              [column.key]: event.target.value,
+                            }))
+                          }
+                          aria-label={t("home.resources.filter", {
+                            column: t(column.label),
+                          })}
+                          className="w-full min-w-16 rounded border border-slate-300 px-1 py-0.5 text-xs normal-case"
+                        />
+                      )}
+                    </th>
+                  ))}
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {sortedServers.map((server) => (
+                {visibleServers.length === 0 && (
+                  <tr>
+                    <td
+                      colSpan={COLUMNS.length}
+                      className="px-3 py-4 text-sm text-slate-500"
+                    >
+                      {t("home.resources.noMatches")}
+                    </td>
+                  </tr>
+                )}
+                {visibleServers.map((server) => (
                   <tr key={server.id}>
                     <td className="px-3 py-2 font-medium text-slate-900">
                       {server.name}

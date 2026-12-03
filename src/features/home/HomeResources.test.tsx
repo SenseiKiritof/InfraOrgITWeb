@@ -1,5 +1,12 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, render, screen } from "@testing-library/react";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { LanguageProvider } from "../../lib/i18n";
 import type {
@@ -131,19 +138,32 @@ const overview: MonitoringOverview = {
 };
 
 function stubApi(overviewBody: MonitoringOverview | null) {
-  vi.stubGlobal(
-    "fetch",
-    vi.fn(async (input: RequestInfo | URL) => {
-      const url = String(input);
-      if (url.includes("/api/monitoring/overview")) {
-        if (!overviewBody) return json({ detail: "boom" }, 500);
-        return json(overviewBody);
-      }
-      if (url.includes("/api/monitoring/series")) return json(series);
-      return json({}, 404);
-    }),
-  );
+  const mock = vi.fn(async (input: RequestInfo | URL) => {
+    const url = String(input);
+    if (url.includes("/api/monitoring/overview")) {
+      if (!overviewBody) return json({ detail: "boom" }, 500);
+      return json(overviewBody);
+    }
+    if (url.includes("/api/monitoring/series")) return json(series);
+    return json({}, 404);
+  });
+  vi.stubGlobal("fetch", mock);
+  return mock;
 }
+
+const callsTo = (mock: ReturnType<typeof stubApi>, fragment: string): number =>
+  mock.mock.calls.filter(([input]) => String(input).includes(fragment)).length;
+
+const tableRows = () =>
+  within(screen.getByRole("table")).getAllByRole("row").slice(2);
+
+const rowNames = () =>
+  tableRows().map((row) => row.querySelector("td")?.textContent ?? "");
+
+const sortHeader = (label: string) =>
+  screen
+    .getAllByRole("columnheader")
+    .find((header) => (header.textContent ?? "").includes(label));
 
 function renderResources() {
   const client = new QueryClient({
@@ -179,6 +199,46 @@ describe("HomeResources", () => {
     expect(screen.getByText("1 / 8 GB")).toBeTruthy();
   });
 
+  it("mostra aggiornamento, countdown e pulsante manuale", async () => {
+    const mock = stubApi(overview);
+    renderResources();
+
+    expect(
+      await screen.findByText(/^Updated at \d{1,2}:\d{2}:\d{2}/),
+    ).toBeTruthy();
+    expect(screen.getByText(/^Next update in \d+s$/)).toBeTruthy();
+    const refresh = screen.getByRole("button", { name: "Refresh" });
+    expect(refresh.hasAttribute("disabled")).toBe(false);
+
+    fireEvent.click(refresh);
+    await waitFor(() => {
+      expect(callsTo(mock, "/api/monitoring/overview")).toBe(2);
+      expect(callsTo(mock, "/api/monitoring/series")).toBe(2);
+    });
+  });
+
+  it("fa scendere il countdown ogni secondo", async () => {
+    stubApi(overview);
+    renderResources();
+
+    const initial = Number(
+      /(\d+)s/.exec(
+        (await screen.findByText(/^Next update in \d+s$/)).textContent ?? "",
+      )?.[1],
+    );
+    await waitFor(
+      () => {
+        const current = Number(
+          /(\d+)s/.exec(
+            screen.getByText(/^Next update in \d+s$/).textContent ?? "",
+          )?.[1],
+        );
+        expect(current).toBeLessThan(initial);
+      },
+      { timeout: 3000 },
+    );
+  });
+
   it("mostra il vuoto quando non ci sono server", async () => {
     stubApi({ ...overview, servers: [] });
     renderResources();
@@ -187,6 +247,78 @@ describe("HomeResources", () => {
       await screen.findByText("No servers with an SSH credential configured."),
     ).toBeTruthy();
     expect(screen.queryByRole("table")).toBeNull();
+  });
+
+  it("filtra per server e mantiene globale il pannello attenzione", async () => {
+    stubApi(overview);
+    renderResources();
+    await screen.findByText("25.8%");
+
+    fireEvent.change(screen.getByLabelText("Filter Server"), {
+      target: { value: "DB" },
+    });
+
+    expect(rowNames()).toEqual(["db-1"]);
+    const table = screen.getByRole("table");
+    expect(within(table).queryByText("web-1")).toBeNull();
+    expect(screen.getByText("web-1")).toBeTruthy();
+  });
+
+  it("filtra per stato con la select", async () => {
+    stubApi(overview);
+    renderResources();
+    await screen.findByText("25.8%");
+
+    const status = screen.getByLabelText("Filter Status");
+    fireEvent.change(status, { target: { value: "Ok" } });
+    expect(rowNames()).toEqual(["db-1"]);
+
+    fireEvent.change(status, { target: { value: "Critical" } });
+    expect(rowNames()).toEqual(["web-1"]);
+  });
+
+  it("ordina per CPU e inverte la direzione", async () => {
+    stubApi(overview);
+    renderResources();
+    await screen.findByText("25.8%");
+
+    expect(rowNames()).toEqual(["web-1", "db-1"]);
+
+    fireEvent.click(screen.getByRole("button", { name: "Sort by CPU" }));
+    expect(rowNames()).toEqual(["db-1", "web-1"]);
+    expect(sortHeader("CPU")?.getAttribute("aria-sort")).toBe("ascending");
+
+    fireEvent.click(screen.getByRole("button", { name: "Sort by CPU" }));
+    expect(rowNames()).toEqual(["web-1", "db-1"]);
+    expect(sortHeader("CPU")?.getAttribute("aria-sort")).toBe("descending");
+  });
+
+  it("azzera i filtri e torna a tutte le righe", async () => {
+    stubApi(overview);
+    renderResources();
+    await screen.findByText("25.8%");
+
+    expect(screen.queryByRole("button", { name: "Clear filters" })).toBeNull();
+    fireEvent.change(screen.getByLabelText("Filter Server"), {
+      target: { value: "db" },
+    });
+    expect(rowNames()).toEqual(["db-1"]);
+
+    fireEvent.click(screen.getByRole("button", { name: "Clear filters" }));
+    expect(rowNames()).toEqual(["web-1", "db-1"]);
+    expect(screen.queryByRole("button", { name: "Clear filters" })).toBeNull();
+  });
+
+  it("mostra il messaggio quando nessuna riga corrisponde", async () => {
+    stubApi(overview);
+    renderResources();
+    await screen.findByText("25.8%");
+
+    fireEvent.change(screen.getByLabelText("Filter Server"), {
+      target: { value: "zzz" },
+    });
+
+    expect(screen.getByText("No servers match the filters.")).toBeTruthy();
   });
 
   it("mostra l'errore API", async () => {
