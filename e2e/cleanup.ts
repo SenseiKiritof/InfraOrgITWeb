@@ -36,18 +36,42 @@ export async function deleteBySearch(page: Page, path: string, name: string) {
   await expect(row).toHaveCount(0);
 }
 
-/** Deletes every version of an application: the application cannot go otherwise. */
-export async function deleteApplicationVersions(
-  page: Page,
-  application: string,
-) {
+/** Deletes an application through the API, including all its versions. */
+export async function deleteApplication(page: Page, application: string) {
   if (!application) return;
-  const path = await openRowPath(page, "/applications", application);
-  if (!path) return;
-  const versions = await page
-    .getByRole("cell", { name: /^\d+\.\d+\.\d+$/ })
-    .allTextContents();
-  for (const version of versions) await deleteBySearch(page, path, version);
+  await page.evaluate(async (target) => {
+    const session = await fetch("/api/session").then((response) =>
+      response.json(),
+    );
+    const headers = { "X-CSRF-Token": session.csrfToken };
+    const list = await fetch(
+      `/api/applications?q=${encodeURIComponent(target)}&pageSize=50`,
+      { credentials: "include" },
+    ).then((response) => response.json());
+    const row = (list.items ?? []).find(
+      (item: { name: string }) => item.name === target,
+    );
+    if (!row) return;
+
+    const versions = await fetch(`/api/applications/${row.id}/versions`, {
+      credentials: "include",
+    }).then((response) => response.json());
+    for (const version of (Array.isArray(versions)
+      ? versions
+      : (versions.items ?? [])) as Array<{ id: number }>) {
+      await fetch(`/api/application-versions/${version.id}`, {
+        method: "DELETE",
+        credentials: "include",
+        headers,
+      });
+    }
+
+    await fetch(`/api/applications/${row.id}`, {
+      method: "DELETE",
+      credentials: "include",
+      headers,
+    });
+  }, application);
 }
 
 /** Removes the provider link: the provider cannot be deleted while linked. */

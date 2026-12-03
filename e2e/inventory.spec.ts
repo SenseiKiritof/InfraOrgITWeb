@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { expect, test } from "@playwright/test";
 import {
   cleanupAll,
-  deleteApplicationVersions,
+  deleteApplication,
   deleteBySearch,
   deleteEnvironment,
   deleteProviderLink,
@@ -15,8 +15,7 @@ test.afterEach(async ({ page }) => {
   try {
     await cleanupAll(page, [
       () => deleteBySearch(page, "/projects", cleanup.project),
-      () => deleteApplicationVersions(page, cleanup.application),
-      () => deleteBySearch(page, "/applications", cleanup.application),
+      () => deleteApplication(page, cleanup.application),
       () => deleteProviderLink(page, cleanup.environment, cleanup.provider),
       () => deleteEnvironment(page, cleanup.environment),
       () => deleteBySearch(page, "/providers", cleanup.provider),
