@@ -1181,6 +1181,41 @@ const it = {
   "certificates.cancel": "Annulla",
   "certificates.importSuccess": "Certificato importato.",
   "certificates.importError": "Import del certificato non riuscito.",
+  "certificates.wizard.title": "Importa certificato",
+  "certificates.wizard.step": "Passo {current} di {total}",
+  "certificates.wizard.stepFiles": "Certificato",
+  "certificates.wizard.stepDetails": "Dati",
+  "certificates.wizard.stepDestination": "Destinazione",
+  "certificates.wizard.analyze": "Analizza certificato",
+  "certificates.wizard.analyzing": "Analisi…",
+  "certificates.wizard.verified": "Verifica certificato",
+  "certificates.wizard.keyValid": "Chiave privata valida.",
+  "certificates.wizard.keyMissing":
+    "Nessuna chiave privata: puoi importare, ma non distribuire.",
+  "certificates.wizard.keyMismatch":
+    "La chiave privata non corrisponde al certificato.",
+  "certificates.wizard.autoFilled": "Compilato dal certificato",
+  "certificates.wizard.continue": "Continua",
+  "certificates.wizard.back": "Indietro",
+  "certificates.wizard.importOnly": "Solo importa",
+  "certificates.wizard.importOnlyHint":
+    "Importa il certificato senza distribuirlo.",
+  "certificates.wizard.destinationTitle": "Destinazione",
+  "certificates.wizard.importAndDeploy": "Importa e distribuisci",
+  "certificates.wizard.import": "Importa",
+  "certificates.wizard.retryDeploy": "Riprova distribuzione",
+  "certificates.wizard.deployFailed":
+    "Certificato importato, ma la distribuzione non è riuscita.",
+  "certificates.wizard.keyRequired":
+    "La distribuzione richiede una chiave privata valida.",
+  "certificates.wizard.destinationIncomplete":
+    "Seleziona la destinazione e completa i percorsi.",
+  "certificates.wizard.advanced": "Avanzate",
+  "certificates.wizard.deploySuccess": "Certificato importato e distribuito.",
+  "certificates.wizard.inspectError": "Analisi del certificato non riuscita.",
+  "certificates.wizard.summary": "Riepilogo",
+  "certificates.wizard.fileStepHint":
+    "L'analisi compila automaticamente host, CN e SAN.",
   "certificates.generate": "Genera",
   "certificates.generateTitle": "Genera certificato self-signed",
   "certificates.generateHint":
@@ -2565,6 +2600,40 @@ const en: Record<TranslationKey, string> = {
   "certificates.cancel": "Cancel",
   "certificates.importSuccess": "Certificate imported.",
   "certificates.importError": "Certificate import failed.",
+  "certificates.wizard.title": "Import certificate",
+  "certificates.wizard.step": "Step {current} of {total}",
+  "certificates.wizard.stepFiles": "Certificate",
+  "certificates.wizard.stepDetails": "Details",
+  "certificates.wizard.stepDestination": "Destination",
+  "certificates.wizard.analyze": "Analyze certificate",
+  "certificates.wizard.analyzing": "Analyzing…",
+  "certificates.wizard.verified": "Certificate check",
+  "certificates.wizard.keyValid": "Private key valid.",
+  "certificates.wizard.keyMissing":
+    "No private key: you can import but not deploy.",
+  "certificates.wizard.keyMismatch":
+    "The private key does not match the certificate.",
+  "certificates.wizard.autoFilled": "Filled from the certificate",
+  "certificates.wizard.continue": "Continue",
+  "certificates.wizard.back": "Back",
+  "certificates.wizard.importOnly": "Import only",
+  "certificates.wizard.importOnlyHint":
+    "Import the certificate without deploying it.",
+  "certificates.wizard.destinationTitle": "Destination",
+  "certificates.wizard.importAndDeploy": "Import and deploy",
+  "certificates.wizard.import": "Import",
+  "certificates.wizard.retryDeploy": "Retry deployment",
+  "certificates.wizard.deployFailed":
+    "Certificate imported, but the deployment failed.",
+  "certificates.wizard.keyRequired": "Deployment requires a valid private key.",
+  "certificates.wizard.destinationIncomplete":
+    "Select the destination and complete the paths.",
+  "certificates.wizard.advanced": "Advanced",
+  "certificates.wizard.deploySuccess": "Certificate imported and deployed.",
+  "certificates.wizard.inspectError": "Certificate analysis failed.",
+  "certificates.wizard.summary": "Summary",
+  "certificates.wizard.fileStepHint":
+    "The analysis fills host, CN and SAN automatically.",
   "certificates.generate": "Generate",
   "certificates.generateTitle": "Generate self-signed certificate",
   "certificates.generateHint":

@@ -35,7 +35,6 @@ import {
   getAcmeOrders,
   getCertificate,
   getCertificateOverview,
-  importCertificate,
   refreshCertificates,
   validateAcmeOrder,
 } from "../../lib/certificates";
@@ -44,6 +43,8 @@ import { getHaproxyInstances } from "../../lib/haproxy";
 import { localeFor, type TranslationKey, useI18n } from "../../lib/i18n";
 import { paged, type Server } from "../../lib/inventory";
 import { useIsSystemAdmin } from "../../lib/useServerAccess";
+import { CertificateDeployPreview } from "./CertificateDeployPreview";
+import { CertificateImportWizard } from "./CertificateImportWizard";
 
 const statusLabels: Record<string, TranslationKey> = {
   Ok: "certificates.status.ok",
@@ -577,13 +578,16 @@ export function CertificatesPage() {
       )}
 
       {importOpen && (
-        <ImportModal
+        <CertificateImportWizard
           csrf={csrf}
           onClose={() => setImportOpen(false)}
-          onImported={async () => {
+          onChanged={async () => {
+            await queryClient.invalidateQueries({ queryKey: ["certificates"] });
+          }}
+          onDone={async (message) => {
             await queryClient.invalidateQueries({ queryKey: ["certificates"] });
             setImportOpen(false);
-            setMessage(t("certificates.importSuccess"));
+            setMessage(t(message));
           }}
         />
       )}
@@ -1306,7 +1310,7 @@ function DeploymentsSection({
             )}
           </div>
           {previewInput && destination && (
-            <DeployPreview
+            <CertificateDeployPreview
               input={previewInput}
               kind={kind}
               destinationName={destination.name}
@@ -1398,99 +1402,6 @@ function DeploymentsSection({
           ))}
         </ul>
       )}
-    </div>
-  );
-}
-
-function DeployPreview({
-  input,
-  kind,
-  destinationName,
-  detectedConfigPath,
-}: {
-  input: CertificateDeploymentInput;
-  kind: "HaproxyStorage" | "HaproxyPath" | "NginxPath";
-  destinationName: string;
-  detectedConfigPath: string | null;
-}) {
-  const { t } = useI18n();
-  const config =
-    input.configPath || detectedConfigPath || "/etc/haproxy/haproxy.cfg";
-  const item = (label: string, value: string, mono = false) => (
-    <div className="flex gap-2">
-      <dt className="w-32 shrink-0 text-slate-500">{label}</dt>
-      <dd className={`min-w-0 break-all ${mono ? "font-mono" : ""}`}>
-        {value}
-      </dd>
-    </div>
-  );
-  return (
-    <div className="rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs">
-      <h4 className="mb-1 text-xs font-medium text-slate-600">
-        {t("certificates.preview.title")}
-      </h4>
-      <dl className="space-y-1">
-        {item(t("certificates.preview.destination"), destinationName, true)}
-        {kind === "HaproxyStorage" && (
-          <>
-            {item(t("certificates.preview.storage"), input.storageName ?? "")}
-            {item(
-              t("certificates.preview.content"),
-              t("certificates.preview.contentPem"),
-            )}
-            {item(
-              t("certificates.preview.permissions"),
-              t("certificates.preview.permissionsHaproxy"),
-            )}
-            {item(
-              t("certificates.preview.reload"),
-              t("certificates.preview.reloadNone"),
-            )}
-          </>
-        )}
-        {kind === "HaproxyPath" && (
-          <>
-            {item(t("certificates.preview.file"), input.path ?? "", true)}
-            {item(
-              t("certificates.preview.content"),
-              t("certificates.preview.contentPem"),
-            )}
-            {item(
-              t("certificates.preview.permissions"),
-              t("certificates.preview.permissionsSingleFile"),
-            )}
-            {item(t("certificates.preview.config"), config, true)}
-            {item(
-              t("certificates.preview.reload"),
-              `haproxy -c -f ${config} && systemctl reload haproxy`,
-              true,
-            )}
-          </>
-        )}
-        {kind === "NginxPath" && (
-          <>
-            {item(
-              t("certificates.preview.certificate"),
-              `${input.path ?? ""} (${t(
-                "certificates.preview.permissionsCertificate",
-              )}, ${t("certificates.preview.certificateChain")})`,
-              true,
-            )}
-            {item(
-              t("certificates.preview.key"),
-              `${input.keyPath ?? ""} (${t(
-                "certificates.preview.permissionsKey",
-              )}, ${t("certificates.preview.privateKey")})`,
-              true,
-            )}
-            {item(
-              t("certificates.preview.reload"),
-              "nginx -t && systemctl reload nginx",
-              true,
-            )}
-          </>
-        )}
-      </dl>
     </div>
   );
 }
@@ -1772,246 +1683,6 @@ function GenerateModal({
             className="rounded-md border border-transparent bg-slate-900 px-3 py-1.5 text-sm font-medium text-white disabled:opacity-40"
           >
             {t("certificates.generateSubmit")}
-          </button>
-        </div>
-      </form>
-    </div>
-  );
-}
-
-function ImportModal({
-  csrf,
-  onClose,
-  onImported,
-}: {
-  csrf: string;
-  onClose: () => void;
-  onImported: () => Promise<void>;
-}) {
-  const { t } = useI18n();
-  const [file, setFile] = useState<File | null>(null);
-  const [keyFile, setKeyFile] = useState<File | null>(null);
-  const [values, setValues] = useState({
-    name: "",
-    host: "",
-    port: "443",
-    environment: "",
-    owner: "",
-    notes: "",
-    autoRenew: false,
-    renewalDays: "",
-  });
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  const update = (key: keyof typeof values, value: string | boolean) =>
-    setValues((current) => ({ ...current, [key]: value }));
-
-  const submit = async (event: FormEvent) => {
-    event.preventDefault();
-    if (!file) return;
-    setBusy(true);
-    setError(null);
-    try {
-      const form = new FormData();
-      form.append("file", file);
-      form.append("name", values.name);
-      form.append("host", values.host);
-      form.append("port", values.port);
-      form.append("environment", values.environment);
-      form.append("owner", values.owner);
-      form.append("notes", values.notes);
-      form.append("autoRenew", values.autoRenew ? "true" : "false");
-      if (values.renewalDays) form.append("renewalDays", values.renewalDays);
-      if (keyFile) form.append("privateKey", keyFile, keyFile.name);
-      await importCertificate(form, csrf);
-      await onImported();
-    } catch (cause) {
-      setError(
-        cause instanceof Error ? cause.message : t("certificates.importError"),
-      );
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const field = "w-full rounded border border-slate-300 px-2 py-1 text-sm";
-
-  return (
-    <div className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-900/40 p-4">
-      <form
-        onSubmit={(event) => void submit(event)}
-        aria-label={t("certificates.importTitle")}
-        className="flex max-h-[calc(100vh-2rem)] w-full max-w-xl flex-col overflow-hidden rounded-lg bg-white shadow-xl"
-      >
-        <div className="flex shrink-0 items-start justify-between gap-4 border-b border-slate-200 px-5 py-4">
-          <div>
-            <h2 className="text-sm font-semibold">
-              {t("certificates.importTitle")}
-            </h2>
-            <p className="mt-1 text-xs text-slate-500">
-              {t("certificates.importHint")}
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="rounded-md border border-slate-300 px-3 py-1 text-sm"
-          >
-            {t("certificates.cancel")}
-          </button>
-        </div>
-
-        <div className="min-h-0 flex-1 space-y-2 overflow-y-auto px-5 py-4 text-sm">
-          <div className="block">
-            <label className="block">
-              <span className="text-xs text-slate-500">
-                {t("certificates.pem")}
-              </span>
-              <input
-                type="file"
-                required
-                accept=".pem,.crt,.cer"
-                aria-describedby="cert-import-pem-hint"
-                onChange={(event) => setFile(event.target.files?.[0] ?? null)}
-                className="mt-0.5 block w-full text-sm"
-              />
-            </label>
-            <span
-              id="cert-import-pem-hint"
-              className="mt-0.5 block text-xs text-slate-400"
-            >
-              {t("certificates.importPemHint")}
-            </span>
-          </div>
-          <div className="block">
-            <label className="block">
-              <span className="text-xs text-slate-500">
-                {t("certificates.privateKey")}
-              </span>
-              <input
-                type="file"
-                accept=".pem,.key"
-                aria-describedby="cert-import-key-hint"
-                onChange={(event) =>
-                  setKeyFile(event.target.files?.[0] ?? null)
-                }
-                className="mt-0.5 block w-full text-sm"
-              />
-            </label>
-            <span
-              id="cert-import-key-hint"
-              className="mt-0.5 block text-xs text-slate-400"
-            >
-              {t("certificates.importKeyHint")}
-            </span>
-          </div>
-          <label className="block">
-            <span className="text-xs text-slate-500">
-              {t("certificates.name")}
-            </span>
-            <input
-              value={values.name}
-              onChange={(event) => update("name", event.target.value)}
-              className={field}
-            />
-          </label>
-          <div className="grid gap-2 sm:grid-cols-2">
-            <label className="block">
-              <span className="text-xs text-slate-500">
-                {t("certificates.host")}
-              </span>
-              <input
-                value={values.host}
-                onChange={(event) => update("host", event.target.value)}
-                className={field}
-              />
-            </label>
-            <label className="block">
-              <span className="text-xs text-slate-500">
-                {t("certificates.port")}
-              </span>
-              <input
-                type="number"
-                value={values.port}
-                onChange={(event) => update("port", event.target.value)}
-                className={field}
-              />
-            </label>
-            <label className="block">
-              <span className="text-xs text-slate-500">
-                {t("certificates.environment")}
-              </span>
-              <input
-                value={values.environment}
-                onChange={(event) => update("environment", event.target.value)}
-                className={field}
-              />
-            </label>
-            <label className="block">
-              <span className="text-xs text-slate-500">
-                {t("certificates.owner")}
-              </span>
-              <input
-                value={values.owner}
-                onChange={(event) => update("owner", event.target.value)}
-                className={field}
-              />
-            </label>
-          </div>
-          <label className="block">
-            <span className="text-xs text-slate-500">
-              {t("certificates.notes")}
-            </span>
-            <textarea
-              value={values.notes}
-              onChange={(event) => update("notes", event.target.value)}
-              rows={2}
-              className={field}
-            />
-          </label>
-          <div className="flex flex-wrap items-center gap-4">
-            <label className="flex items-center gap-2 text-sm">
-              <input
-                type="checkbox"
-                checked={values.autoRenew}
-                onChange={(event) => update("autoRenew", event.target.checked)}
-              />
-              {t("certificates.autoRenew")}
-            </label>
-            <label className="flex items-center gap-2 text-sm">
-              {t("certificates.renewalDays")}
-              <input
-                type="number"
-                min={1}
-                value={values.renewalDays}
-                onChange={(event) => update("renewalDays", event.target.value)}
-                className="w-20 rounded border border-slate-300 px-2 py-1 text-sm"
-              />
-            </label>
-          </div>
-
-          {error && (
-            <p role="alert" className="text-red-700">
-              {error}
-            </p>
-          )}
-        </div>
-
-        <div className="flex shrink-0 items-center justify-end gap-2 border-t border-slate-200 px-5 py-3">
-          <button
-            type="button"
-            onClick={onClose}
-            className="rounded-md border border-slate-300 px-3 py-1.5 text-sm"
-          >
-            {t("certificates.cancel")}
-          </button>
-          <button
-            type="submit"
-            disabled={busy || !file}
-            className="rounded-md border border-transparent bg-slate-900 px-3 py-1.5 text-sm font-medium text-white disabled:opacity-40"
-          >
-            {t("certificates.importSubmit")}
           </button>
         </div>
       </form>
