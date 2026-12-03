@@ -87,6 +87,7 @@ const overview: MonitoringOverview = {
     {
       id: 1,
       name: "web-1",
+      ipAddress: "10.0.0.10",
       environment: "Prod",
       status: "Critical",
       issues: ["cpu"],
@@ -112,6 +113,7 @@ const overview: MonitoringOverview = {
     {
       id: 2,
       name: "db-1",
+      ipAddress: "10.0.0.11",
       environment: "Test",
       status: "Ok",
       issues: [],
@@ -193,6 +195,9 @@ describe("HomeResources", () => {
     expect(screen.getByText("32 / 64 GB")).toBeTruthy();
     expect(screen.getByText(/Servers to check/)).toBeTruthy();
     expect(screen.getAllByText("web-1").length).toBeGreaterThan(0);
+    const table = screen.getByRole("table");
+    expect(within(table).getByText("10.0.0.10")).toBeTruthy();
+    expect(within(table).getByText("10.0.0.11")).toBeTruthy();
     expect(screen.getByText("Uptime")).toBeTruthy();
     expect(screen.getAllByText("Swap").length).toBeGreaterThanOrEqual(2);
     expect(screen.getByText("12.5%")).toBeTruthy();
