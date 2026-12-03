@@ -1,12 +1,26 @@
 import { randomUUID } from "node:crypto";
 import { expect, test } from "@playwright/test";
+import { cleanupAll, deleteBySearch } from "./cleanup";
 import { login } from "./helpers";
+
+let cleanupProvider = "";
+
+test.afterEach(async ({ page }) => {
+  try {
+    await cleanupAll(page, [
+      () => deleteBySearch(page, "/providers", cleanupProvider),
+    ]);
+  } finally {
+    cleanupProvider = "";
+  }
+});
 
 test("ricerca globale: mostra il tipo e apre il dettaglio", async ({
   page,
 }) => {
   const suffix = randomUUID().slice(0, 8);
   const provider = `Ricerca E2E ${suffix}`;
+  cleanupProvider = provider;
 
   await login(page);
 
