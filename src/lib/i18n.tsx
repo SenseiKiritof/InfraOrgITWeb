@@ -1105,6 +1105,26 @@ const it = {
   "certificates.title": "Certificati",
   "certificates.description":
     "Inventario dei certificati TLS serviti dagli host: allineamento, scadenza e catena.",
+  "certificates.how.title": "Come funziona",
+  "certificates.how.intro":
+    "Un certificato non è un singolo file: scheda, PEM pubblico, chiave privata, target e regola di deploy sono cose diverse.",
+  "certificates.how.certificate":
+    "Certificato: la scheda con nome, host, stato e scadenza.",
+  "certificates.how.version":
+    "Versione: il PEM pubblico con certificato e catena, identificato dall'impronta.",
+  "certificates.how.key":
+    "Chiave privata: opzionale all'import, conservata cifrata; serve per distribuire il certificato.",
+  "certificates.how.target":
+    "Target: host e porta che presentano il certificato.",
+  "certificates.how.deployment":
+    "Deploy: la regola che scrive o registra il certificato sulla destinazione.",
+  "certificates.how.filesTitle": "Cosa viene scritto",
+  "certificates.how.haproxyStorage":
+    "HAProxy storage: il PEM combinato (certificato + chiave + catena) viene registrato nella Data Plane API con il nome indicato. Nessun file locale.",
+  "certificates.how.haproxyPath":
+    "HAProxy file: un unico PEM combinato, permessi 0600; reload con haproxy -c -f <config> && systemctl reload haproxy.",
+  "certificates.how.nginx":
+    "nginx: certificato + catena in un file 0644 e chiave in un file 0600; reload con nginx -t && systemctl reload nginx.",
   "certificates.refresh": "Aggiorna",
   "certificates.refreshStarted":
     "Scansione avviata: l'elenco si aggiorna al prossimo controllo.",
@@ -1142,8 +1162,12 @@ const it = {
   "certificates.downloadKeyError": "Download della chiave non riuscito.",
   "certificates.importTitle": "Importa certificato",
   "certificates.importHint":
-    "La chiave privata è facoltativa e viene conservata cifrata per il deploy, se configurata.",
-  "certificates.privateKey": "Chiave privata (facoltativa)",
+    "Il certificato pubblico e la chiave privata vanno in file separati. La chiave è opzionale e viene conservata cifrata per il deploy.",
+  "certificates.importPemHint":
+    "PEM pubblico: certificato e catena (es. fullchain.pem). Non incollare qui la chiave privata.",
+  "certificates.importKeyHint":
+    "Solo la chiave privata (es. privkey.pem). Se manca, il certificato si può importare ma non distribuire.",
+  "certificates.privateKey": "Chiave privata (opzionale, cifrata)",
   "certificates.name": "Nome",
   "certificates.host": "Host",
   "certificates.port": "Porta",
@@ -1152,7 +1176,7 @@ const it = {
   "certificates.notes": "Note",
   "certificates.autoRenew": "Rinnovo automatico",
   "certificates.renewalDays": "Giorni di rinnovo",
-  "certificates.pem": "File PEM",
+  "certificates.pem": "Certificato pubblico (PEM)",
   "certificates.importSubmit": "Importa",
   "certificates.cancel": "Annulla",
   "certificates.importSuccess": "Certificato importato.",
@@ -1169,6 +1193,21 @@ const it = {
   "certificates.generateSuccess": "Certificato generato.",
   "certificates.generateError": "Generazione non riuscita.",
   "certificates.detailTitle": "Dettaglio certificato",
+  "certificates.material.title": "Materiale",
+  "certificates.material.publicCertificate": "Certificato pubblico",
+  "certificates.material.publicCertificateValue":
+    "PEM con certificato e catena",
+  "certificates.material.privateKey": "Chiave privata",
+  "certificates.material.privateKeyPresent": "Presente e cifrata; scaricabile",
+  "certificates.material.privateKeyMissing":
+    "Assente; necessaria per il deploy",
+  "certificates.material.thumbprint": "Impronta SHA-256",
+  "certificates.material.algorithm": "Algoritmo",
+  "certificates.material.versions": "Versioni",
+  "certificates.material.versionsValue": "{count} versioni",
+  "certificates.material.versionsValueOne": "1 versione",
+  "certificates.material.hint":
+    "Usa i pulsanti in alto per scaricare il PEM pubblico o la chiave.",
   "certificates.subject": "Soggetto",
   "certificates.serial": "Seriale",
   "certificates.sans": "Nomi alternativi (SAN)",
@@ -1182,15 +1221,29 @@ const it = {
   "certificates.deploy": "Distribuisci",
   "certificates.deployConfirm": "Distribuire il certificato su {target}?",
   "certificates.haproxyInstance": "Istanza HAProxy",
-  "certificates.storageName": "Nome storage",
+  "certificates.storageName": "Nome file nello storage HAProxy",
+  "certificates.storageNameHint":
+    "Nome del certificato nello storage TLS HAProxy, senza directory.",
   "certificates.deploymentKind": "Tipo deploy",
-  "certificates.kind.haproxyStorage": "HAProxy storage",
-  "certificates.kind.haproxyPath": "HAProxy file",
-  "certificates.kind.nginxPath": "nginx file",
+  "certificates.kind.haproxyStorage": "HAProxy storage (Data Plane API)",
+  "certificates.kind.haproxyPath": "HAProxy file (PEM combinato)",
+  "certificates.kind.nginxPath": "nginx (certificato + chiave)",
   "certificates.server": "Server",
   "certificates.path": "Percorso certificato",
+  "certificates.pathLabelHaproxy": "Percorso file PEM",
+  "certificates.pathLabelNginx": "Percorso certificato",
+  "certificates.pathHintHaproxy":
+    "Percorso assoluto del PEM combinato (certificato + chiave + catena), es. /etc/haproxy/certs/example.pem.",
+  "certificates.pathHintNginx":
+    "Percorso assoluto del certificato (certificato + catena), es. /etc/nginx/ssl/example.crt.",
+  "certificates.pathAbsoluteHint":
+    "Il percorso deve essere assoluto e sotto le root consentite.",
   "certificates.keyPath": "Percorso chiave",
+  "certificates.keyPathHint":
+    "Percorso assoluto della chiave privata, es. /etc/nginx/ssl/example.key.",
   "certificates.configPath": "Percorso configurazione",
+  "certificates.configPathHint":
+    "Opzionale: se vuoto usa il config path rilevato dall'istanza.",
   "certificates.deploySuccess": "Certificato distribuito.",
   "certificates.deployError": "Deploy non riuscito.",
   "certificates.deployHint":
@@ -1198,6 +1251,25 @@ const it = {
   "certificates.deleteDeployment": "Elimina deploy",
   "certificates.deleteDeploymentConfirm": "Eliminare questo deploy?",
   "certificates.noDeployments": "Nessun deploy configurato.",
+  "certificates.preview.title": "Cosa verrà scritto",
+  "certificates.preview.destination": "Destinazione",
+  "certificates.preview.content": "Contenuto",
+  "certificates.preview.permissions": "Permessi",
+  "certificates.preview.config": "Config",
+  "certificates.preview.reload": "Reload",
+  "certificates.preview.storage": "Storage",
+  "certificates.preview.certificate": "Certificato",
+  "certificates.preview.key": "Chiave",
+  "certificates.preview.file": "File",
+  "certificates.preview.contentPem":
+    "PEM combinato: certificato + chiave + catena",
+  "certificates.preview.permissionsHaproxy": "Gestiti da HAProxy",
+  "certificates.preview.reloadNone": "Nessun reload locale",
+  "certificates.preview.permissionsSingleFile": "0600 (file unico)",
+  "certificates.preview.permissionsCertificate": "0644",
+  "certificates.preview.permissionsKey": "0600",
+  "certificates.preview.certificateChain": "Certificato + catena",
+  "certificates.preview.privateKey": "Chiave privata",
   "certificates.deploymentStatus.pending": "In attesa",
   "certificates.deploymentStatus.ok": "Ok",
   "certificates.deploymentStatus.verified": "Verificato",
@@ -2414,6 +2486,26 @@ const en: Record<TranslationKey, string> = {
   "certificates.title": "Certificates",
   "certificates.description":
     "Inventory of TLS certificates served by hosts: alignment, expiry and chain.",
+  "certificates.how.title": "How it works",
+  "certificates.how.intro":
+    "A certificate is not a single file: record, public PEM, private key, target and deployment rule are different things.",
+  "certificates.how.certificate":
+    "Certificate: the record with name, host, status and expiry.",
+  "certificates.how.version":
+    "Version: the public PEM with certificate and chain, identified by its fingerprint.",
+  "certificates.how.key":
+    "Private key: optional on import, stored encrypted; needed to deploy the certificate.",
+  "certificates.how.target":
+    "Target: host and port that serve the certificate.",
+  "certificates.how.deployment":
+    "Deploy: the rule that writes or registers the certificate on the destination.",
+  "certificates.how.filesTitle": "What gets written",
+  "certificates.how.haproxyStorage":
+    "HAProxy storage: the combined PEM (certificate + key + chain) is registered in the Data Plane API under the given name. No local file.",
+  "certificates.how.haproxyPath":
+    "HAProxy file: a single combined PEM, permissions 0600; reload with haproxy -c -f <config> && systemctl reload haproxy.",
+  "certificates.how.nginx":
+    "nginx: certificate + chain in a 0644 file and key in a 0600 file; reload with nginx -t && systemctl reload nginx.",
   "certificates.refresh": "Refresh",
   "certificates.refreshStarted":
     "Scan started: the list updates on the next check.",
@@ -2451,8 +2543,12 @@ const en: Record<TranslationKey, string> = {
   "certificates.downloadKeyError": "Private key download failed.",
   "certificates.importTitle": "Import certificate",
   "certificates.importHint":
-    "The private key is optional and stored encrypted for deployment when configured.",
-  "certificates.privateKey": "Private key (optional)",
+    "The public certificate and the private key go in separate files. The key is optional and stored encrypted for deployment.",
+  "certificates.importPemHint":
+    "Public PEM: certificate and chain (e.g. fullchain.pem). Do not paste the private key here.",
+  "certificates.importKeyHint":
+    "Private key only (e.g. privkey.pem). Without it the certificate can be imported but not deployed.",
+  "certificates.privateKey": "Private key (optional, encrypted)",
   "certificates.name": "Name",
   "certificates.host": "Host",
   "certificates.port": "Port",
@@ -2461,7 +2557,7 @@ const en: Record<TranslationKey, string> = {
   "certificates.notes": "Notes",
   "certificates.autoRenew": "Auto renew",
   "certificates.renewalDays": "Renewal days",
-  "certificates.pem": "PEM file",
+  "certificates.pem": "Public certificate (PEM)",
   "certificates.importSubmit": "Import",
   "certificates.cancel": "Cancel",
   "certificates.importSuccess": "Certificate imported.",
@@ -2478,6 +2574,21 @@ const en: Record<TranslationKey, string> = {
   "certificates.generateSuccess": "Certificate generated.",
   "certificates.generateError": "Generation failed.",
   "certificates.detailTitle": "Certificate details",
+  "certificates.material.title": "Material",
+  "certificates.material.publicCertificate": "Public certificate",
+  "certificates.material.publicCertificateValue":
+    "PEM with certificate and chain",
+  "certificates.material.privateKey": "Private key",
+  "certificates.material.privateKeyPresent":
+    "Present and encrypted; downloadable",
+  "certificates.material.privateKeyMissing": "Missing; required for deployment",
+  "certificates.material.thumbprint": "SHA-256 fingerprint",
+  "certificates.material.algorithm": "Algorithm",
+  "certificates.material.versions": "Versions",
+  "certificates.material.versionsValue": "{count} versions",
+  "certificates.material.versionsValueOne": "1 version",
+  "certificates.material.hint":
+    "Use the buttons above to download the public PEM or the private key.",
   "certificates.subject": "Subject",
   "certificates.serial": "Serial",
   "certificates.sans": "Subject alternative names (SAN)",
@@ -2491,15 +2602,29 @@ const en: Record<TranslationKey, string> = {
   "certificates.deploy": "Deploy",
   "certificates.deployConfirm": "Deploy the certificate to {target}?",
   "certificates.haproxyInstance": "HAProxy instance",
-  "certificates.storageName": "Storage name",
+  "certificates.storageName": "File name in HAProxy storage",
+  "certificates.storageNameHint":
+    "Certificate name in HAProxy TLS storage, without directory.",
   "certificates.deploymentKind": "Deployment type",
-  "certificates.kind.haproxyStorage": "HAProxy storage",
-  "certificates.kind.haproxyPath": "HAProxy file",
-  "certificates.kind.nginxPath": "nginx file",
+  "certificates.kind.haproxyStorage": "HAProxy storage (Data Plane API)",
+  "certificates.kind.haproxyPath": "HAProxy file (combined PEM)",
+  "certificates.kind.nginxPath": "nginx (certificate + key)",
   "certificates.server": "Server",
   "certificates.path": "Certificate path",
+  "certificates.pathLabelHaproxy": "PEM file path",
+  "certificates.pathLabelNginx": "Certificate path",
+  "certificates.pathHintHaproxy":
+    "Absolute path of the combined PEM (certificate + key + chain), e.g. /etc/haproxy/certs/example.pem.",
+  "certificates.pathHintNginx":
+    "Absolute path of the certificate (certificate + chain), e.g. /etc/nginx/ssl/example.crt.",
+  "certificates.pathAbsoluteHint":
+    "The path must be absolute and under the allowed roots.",
   "certificates.keyPath": "Key path",
+  "certificates.keyPathHint":
+    "Absolute path of the private key, e.g. /etc/nginx/ssl/example.key.",
   "certificates.configPath": "Configuration path",
+  "certificates.configPathHint":
+    "Optional: when empty the config path detected on the instance is used.",
   "certificates.deploySuccess": "Certificate deployed.",
   "certificates.deployError": "Deployment failed.",
   "certificates.deployHint":
@@ -2507,6 +2632,24 @@ const en: Record<TranslationKey, string> = {
   "certificates.deleteDeployment": "Delete deployment",
   "certificates.deleteDeploymentConfirm": "Delete this deployment?",
   "certificates.noDeployments": "No deployments configured.",
+  "certificates.preview.title": "What will be written",
+  "certificates.preview.destination": "Destination",
+  "certificates.preview.content": "Content",
+  "certificates.preview.permissions": "Permissions",
+  "certificates.preview.config": "Config",
+  "certificates.preview.reload": "Reload",
+  "certificates.preview.storage": "Storage",
+  "certificates.preview.certificate": "Certificate",
+  "certificates.preview.key": "Key",
+  "certificates.preview.file": "File",
+  "certificates.preview.contentPem": "Combined PEM: certificate + key + chain",
+  "certificates.preview.permissionsHaproxy": "Managed by HAProxy",
+  "certificates.preview.reloadNone": "No local reload",
+  "certificates.preview.permissionsSingleFile": "0600 (single file)",
+  "certificates.preview.permissionsCertificate": "0644",
+  "certificates.preview.permissionsKey": "0600",
+  "certificates.preview.certificateChain": "Certificate + chain",
+  "certificates.preview.privateKey": "Private key",
   "certificates.deploymentStatus.pending": "Pending",
   "certificates.deploymentStatus.ok": "Ok",
   "certificates.deploymentStatus.verified": "Verified",
