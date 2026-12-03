@@ -223,6 +223,33 @@ export function importCertificate(
   );
 }
 
+export interface CertificateInspection {
+  subject: string;
+  issuer: string;
+  serialNumber: string;
+  thumbprint: string;
+  notBefore: string;
+  notAfter: string;
+  subjectAlternativeNames: string;
+  keyAlgorithm: string;
+  suggestedName: string;
+  suggestedHost: string | null;
+  hasPrivateKey: boolean;
+  privateKeyMatches: boolean;
+  privateKeyError: string | null;
+}
+
+export function inspectCertificate(
+  form: FormData,
+  csrf: string,
+): Promise<CertificateInspection> {
+  return apiFetch<CertificateInspection>(
+    "/api/certificates/inspect",
+    { method: "POST", body: form },
+    csrf,
+  );
+}
+
 export function generateCertificate(
   input: CertificateGenerateInput,
   csrf: string,
