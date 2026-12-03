@@ -197,6 +197,20 @@ describe("HomeResources", () => {
     expect(screen.getAllByText("Swap").length).toBeGreaterThanOrEqual(2);
     expect(screen.getByText("12.5%")).toBeTruthy();
     expect(screen.getByText("1 / 8 GB")).toBeTruthy();
+    expect(screen.queryByRole("status")).toBeNull();
+  });
+
+  it("mostra lo scheletro durante il primo caricamento", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(() => new Promise(() => {})),
+    );
+    renderResources();
+
+    const status = await screen.findByRole("status");
+    expect(status.getAttribute("aria-busy")).toBe("true");
+    expect(within(status).getByText("Loading resources...")).toBeTruthy();
+    expect(screen.queryByRole("table")).toBeNull();
   });
 
   it("mostra i valori reali nelle celle delle metriche", async () => {

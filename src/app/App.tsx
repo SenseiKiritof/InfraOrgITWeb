@@ -63,7 +63,6 @@ import { TunnelsPage } from "../features/remote/TunnelsPage";
 import type { Menu } from "../lib/api";
 import { getMenus } from "../lib/api";
 import { backAction } from "../lib/back";
-import { homeMenus } from "../lib/home";
 import { LanguageProvider, useI18n } from "../lib/i18n";
 import {
   ArrowLeftIcon,
@@ -424,12 +423,7 @@ function MenuList({ menus }: { menus: Menu[] }) {
 
 function HomePage() {
   const { session } = useAuth();
-  const { language, t } = useI18n();
-  const menus = useQuery({
-    queryKey: ["menus", language],
-    queryFn: () => getMenus(language),
-  });
-  const tiles = homeMenus(menus.data ?? []);
+  const { t } = useI18n();
 
   return (
     <section className="space-y-4">
@@ -441,33 +435,6 @@ function HomePage() {
       </p>
       <HomeCertificates />
       <HomeResources />
-      {menus.isLoading && (
-        <p className="mt-6 text-sm text-slate-500">{t("app.homeLoading")}</p>
-      )}
-      {menus.error && (
-        <p className="mt-6 text-sm text-red-600">{menus.error.message}</p>
-      )}
-      {!menus.isLoading && !menus.error && (
-        <div className="grid grid-cols-[repeat(auto-fill,minmax(16rem,1fr))] gap-3">
-          {tiles.map((menu) => {
-            const Icon = iconForPath(menu.path);
-            return (
-              <Link
-                key={menu.id}
-                to={menu.path}
-                className="group flex items-center gap-3 rounded-lg border border-slate-200 bg-white p-4 hover:border-slate-300 hover:bg-slate-50"
-              >
-                <span className="rounded-md bg-slate-100 p-2 text-slate-700 group-hover:bg-slate-200">
-                  <Icon className="h-5 w-5" aria-hidden="true" />
-                </span>
-                <span className="truncate text-sm font-medium text-slate-900">
-                  {menu.name}
-                </span>
-              </Link>
-            );
-          })}
-        </div>
-      )}
     </section>
   );
 }

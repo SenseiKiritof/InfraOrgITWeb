@@ -23,15 +23,3 @@ test("layout mobile: drawer e nessun overflow", async ({ page }) => {
     expect(overflow).toBe(0);
   }
 });
-
-test("home: le tile occupano lo spazio disponibile", async ({ page }) => {
-  await page.setViewportSize({ width: 2000, height: 900 });
-  await login(page);
-  const grid = page.locator("main div.grid");
-  await expect(grid).toBeVisible();
-  const columns = await grid.evaluate(
-    (element) =>
-      getComputedStyle(element).gridTemplateColumns.split(" ").length,
-  );
-  expect(columns).toBeGreaterThan(3);
-});
