@@ -349,6 +349,8 @@ export function CertificatesPage() {
             />
           </div>
 
+          <HowItWorks />
+
           {isAdmin && (
             <AcmeOrdersSection
               csrf={csrf}
@@ -629,6 +631,37 @@ function Kpi({ label, value }: { label: string; value: string }) {
   );
 }
 
+function HowItWorks() {
+  const { t } = useI18n();
+  return (
+    <details className="rounded-lg border border-slate-200 bg-white p-4">
+      <summary className="cursor-pointer text-sm font-medium text-slate-900">
+        {t("certificates.how.title")}
+      </summary>
+      <div className="mt-3 space-y-3 text-sm text-slate-600">
+        <p>{t("certificates.how.intro")}</p>
+        <ul className="list-disc space-y-1 pl-5">
+          <li>{t("certificates.how.certificate")}</li>
+          <li>{t("certificates.how.version")}</li>
+          <li>{t("certificates.how.key")}</li>
+          <li>{t("certificates.how.target")}</li>
+          <li>{t("certificates.how.deployment")}</li>
+        </ul>
+        <div>
+          <h3 className="text-xs font-medium text-slate-600">
+            {t("certificates.how.filesTitle")}
+          </h3>
+          <ul className="mt-1 list-disc space-y-1 pl-5">
+            <li>{t("certificates.how.haproxyStorage")}</li>
+            <li>{t("certificates.how.haproxyPath")}</li>
+            <li>{t("certificates.how.nginx")}</li>
+          </ul>
+        </div>
+      </div>
+    </details>
+  );
+}
+
 function Badge({
   colors,
   labels,
@@ -750,6 +783,7 @@ function DetailModal({
           )}
           {certificate && (
             <>
+              <MaterialSection certificate={certificate} />
               <dl className="space-y-1">
                 {row(t("certificates.name"), certificate.name)}
                 {row(
@@ -767,7 +801,6 @@ function DetailModal({
                 {row(t("certificates.subject"), certificate.subject)}
                 {row(t("certificates.table.issuer"), certificate.issuer)}
                 {row(t("certificates.serial"), certificate.serialNumber)}
-                {row(t("certificates.thumbprint"), certificate.thumbprint)}
                 {row(
                   t("certificates.notBefore"),
                   certificate.notBefore
@@ -784,7 +817,6 @@ function DetailModal({
                   t("certificates.sans"),
                   certificate.subjectAlternativeNames,
                 )}
-                {row(t("certificates.keyAlgorithm"), certificate.keyAlgorithm)}
                 {row(t("certificates.environment"), certificate.environment)}
                 {row(t("certificates.owner"), certificate.owner)}
                 {row(t("certificates.notes"), certificate.notes)}
@@ -894,6 +926,59 @@ function DetailModal({
   );
 }
 
+function MaterialSection({ certificate }: { certificate: CertificateDetail }) {
+  const { t } = useI18n();
+  const hasKey = certificate.hasStoredKey || certificate.hasPrivateKey;
+  const item = (label: string, value: string, mono = false) => (
+    <div className="flex gap-2">
+      <dt className="w-40 shrink-0 text-slate-500">{label}</dt>
+      <dd
+        className={`min-w-0 break-words ${mono ? "break-all font-mono" : ""}`}
+      >
+        {value}
+      </dd>
+    </div>
+  );
+  return (
+    <section className="rounded-lg border border-slate-200 bg-slate-50 p-3">
+      <h3 className="mb-2 text-xs font-medium text-slate-600">
+        {t("certificates.material.title")}
+      </h3>
+      <dl className="space-y-1">
+        {item(
+          t("certificates.material.publicCertificate"),
+          certificate.versions.length > 0
+            ? t("certificates.material.publicCertificateValue")
+            : t("certificates.na"),
+        )}
+        {item(
+          t("certificates.material.privateKey"),
+          hasKey
+            ? t("certificates.material.privateKeyPresent")
+            : t("certificates.material.privateKeyMissing"),
+        )}
+        {item(
+          t("certificates.material.thumbprint"),
+          certificate.thumbprint,
+          true,
+        )}
+        {item(t("certificates.material.algorithm"), certificate.keyAlgorithm)}
+        {item(
+          t("certificates.material.versions"),
+          certificate.versions.length === 1
+            ? t("certificates.material.versionsValueOne")
+            : t("certificates.material.versionsValue", {
+                count: certificate.versions.length,
+              }),
+        )}
+      </dl>
+      <p className="mt-2 text-xs text-slate-400">
+        {t("certificates.material.hint")}
+      </p>
+    </section>
+  );
+}
+
 function DeploymentsSection({
   certificate,
   csrf,
@@ -976,6 +1061,20 @@ function DeploymentsSection({
       : kind === "HaproxyPath"
         ? instanceId !== "" && path.trim() !== ""
         : serverId !== "" && path.trim() !== "" && keyPath.trim() !== "");
+
+  const previewInput = buildInput();
+  const selectedInstance = (instances.data ?? []).find(
+    (value) => String(value.id) === instanceId,
+  );
+  const selectedServer = (servers.data?.items ?? []).find(
+    (value) => String(value.id) === serverId,
+  );
+  const destination =
+    kind === "NginxPath"
+      ? selectedServer
+        ? { name: selectedServer.name, detectedConfigPath: null }
+        : null
+      : (selectedInstance ?? null);
 
   const createAndDeploy = () => {
     const input = buildInput();
@@ -1119,46 +1218,101 @@ function DeploymentsSection({
               </label>
             )}
             {kind === "HaproxyStorage" && (
-              <label className="block text-xs text-slate-500">
-                <span>{t("certificates.storageName")}</span>
-                <input
-                  value={storageName}
-                  onChange={(event) => setStorageName(event.target.value)}
-                  className={field}
-                />
-              </label>
+              <div className="block text-xs text-slate-500">
+                <label className="block">
+                  <span>{t("certificates.storageName")}</span>
+                  <input
+                    value={storageName}
+                    onChange={(event) => setStorageName(event.target.value)}
+                    aria-describedby="cert-storage-hint"
+                    className={field}
+                  />
+                </label>
+                <span
+                  id="cert-storage-hint"
+                  className="mt-0.5 block text-xs text-slate-400"
+                >
+                  {t("certificates.storageNameHint")}
+                </span>
+              </div>
             )}
             {kind !== "HaproxyStorage" && (
-              <label className="block text-xs text-slate-500">
-                <span>{t("certificates.path")}</span>
-                <input
-                  value={path}
-                  onChange={(event) => setPath(event.target.value)}
-                  className={field}
-                />
-              </label>
+              <div className="block text-xs text-slate-500">
+                <label className="block">
+                  <span>
+                    {kind === "HaproxyPath"
+                      ? t("certificates.pathLabelHaproxy")
+                      : t("certificates.pathLabelNginx")}
+                  </span>
+                  <input
+                    value={path}
+                    onChange={(event) => setPath(event.target.value)}
+                    aria-describedby="cert-path-hint"
+                    className={field}
+                  />
+                </label>
+                <span
+                  id="cert-path-hint"
+                  className="mt-0.5 block text-xs text-slate-400"
+                >
+                  <span className="block">
+                    {kind === "HaproxyPath"
+                      ? t("certificates.pathHintHaproxy")
+                      : t("certificates.pathHintNginx")}
+                  </span>
+                  <span className="block">
+                    {t("certificates.pathAbsoluteHint")}
+                  </span>
+                </span>
+              </div>
             )}
             {kind === "HaproxyPath" && (
-              <label className="block text-xs text-slate-500">
-                <span>{t("certificates.configPath")}</span>
-                <input
-                  value={configPath}
-                  onChange={(event) => setConfigPath(event.target.value)}
-                  className={field}
-                />
-              </label>
+              <div className="block text-xs text-slate-500">
+                <label className="block">
+                  <span>{t("certificates.configPath")}</span>
+                  <input
+                    value={configPath}
+                    onChange={(event) => setConfigPath(event.target.value)}
+                    aria-describedby="cert-config-hint"
+                    className={field}
+                  />
+                </label>
+                <span
+                  id="cert-config-hint"
+                  className="mt-0.5 block text-xs text-slate-400"
+                >
+                  {t("certificates.configPathHint")}
+                </span>
+              </div>
             )}
             {kind === "NginxPath" && (
-              <label className="block text-xs text-slate-500">
-                <span>{t("certificates.keyPath")}</span>
-                <input
-                  value={keyPath}
-                  onChange={(event) => setKeyPath(event.target.value)}
-                  className={field}
-                />
-              </label>
+              <div className="block text-xs text-slate-500">
+                <label className="block">
+                  <span>{t("certificates.keyPath")}</span>
+                  <input
+                    value={keyPath}
+                    onChange={(event) => setKeyPath(event.target.value)}
+                    aria-describedby="cert-keypath-hint"
+                    className={field}
+                  />
+                </label>
+                <span
+                  id="cert-keypath-hint"
+                  className="mt-0.5 block text-xs text-slate-400"
+                >
+                  {t("certificates.keyPathHint")}
+                </span>
+              </div>
             )}
           </div>
+          {previewInput && destination && (
+            <DeployPreview
+              input={previewInput}
+              kind={kind}
+              destinationName={destination.name}
+              detectedConfigPath={destination.detectedConfigPath}
+            />
+          )}
           <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
@@ -1244,6 +1398,99 @@ function DeploymentsSection({
           ))}
         </ul>
       )}
+    </div>
+  );
+}
+
+function DeployPreview({
+  input,
+  kind,
+  destinationName,
+  detectedConfigPath,
+}: {
+  input: CertificateDeploymentInput;
+  kind: "HaproxyStorage" | "HaproxyPath" | "NginxPath";
+  destinationName: string;
+  detectedConfigPath: string | null;
+}) {
+  const { t } = useI18n();
+  const config =
+    input.configPath || detectedConfigPath || "/etc/haproxy/haproxy.cfg";
+  const item = (label: string, value: string, mono = false) => (
+    <div className="flex gap-2">
+      <dt className="w-32 shrink-0 text-slate-500">{label}</dt>
+      <dd className={`min-w-0 break-all ${mono ? "font-mono" : ""}`}>
+        {value}
+      </dd>
+    </div>
+  );
+  return (
+    <div className="rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs">
+      <h4 className="mb-1 text-xs font-medium text-slate-600">
+        {t("certificates.preview.title")}
+      </h4>
+      <dl className="space-y-1">
+        {item(t("certificates.preview.destination"), destinationName, true)}
+        {kind === "HaproxyStorage" && (
+          <>
+            {item(t("certificates.preview.storage"), input.storageName ?? "")}
+            {item(
+              t("certificates.preview.content"),
+              t("certificates.preview.contentPem"),
+            )}
+            {item(
+              t("certificates.preview.permissions"),
+              t("certificates.preview.permissionsHaproxy"),
+            )}
+            {item(
+              t("certificates.preview.reload"),
+              t("certificates.preview.reloadNone"),
+            )}
+          </>
+        )}
+        {kind === "HaproxyPath" && (
+          <>
+            {item(t("certificates.preview.file"), input.path ?? "", true)}
+            {item(
+              t("certificates.preview.content"),
+              t("certificates.preview.contentPem"),
+            )}
+            {item(
+              t("certificates.preview.permissions"),
+              t("certificates.preview.permissionsSingleFile"),
+            )}
+            {item(t("certificates.preview.config"), config, true)}
+            {item(
+              t("certificates.preview.reload"),
+              `haproxy -c -f ${config} && systemctl reload haproxy`,
+              true,
+            )}
+          </>
+        )}
+        {kind === "NginxPath" && (
+          <>
+            {item(
+              t("certificates.preview.certificate"),
+              `${input.path ?? ""} (${t(
+                "certificates.preview.permissionsCertificate",
+              )}, ${t("certificates.preview.certificateChain")})`,
+              true,
+            )}
+            {item(
+              t("certificates.preview.key"),
+              `${input.keyPath ?? ""} (${t(
+                "certificates.preview.permissionsKey",
+              )}, ${t("certificates.preview.privateKey")})`,
+              true,
+            )}
+            {item(
+              t("certificates.preview.reload"),
+              "nginx -t && systemctl reload nginx",
+              true,
+            )}
+          </>
+        )}
+      </dl>
     </div>
   );
 }
@@ -1616,29 +1863,49 @@ function ImportModal({
         </div>
 
         <div className="min-h-0 flex-1 space-y-2 overflow-y-auto px-5 py-4 text-sm">
-          <label className="block">
-            <span className="text-xs text-slate-500">
-              {t("certificates.pem")}
+          <div className="block">
+            <label className="block">
+              <span className="text-xs text-slate-500">
+                {t("certificates.pem")}
+              </span>
+              <input
+                type="file"
+                required
+                accept=".pem,.crt,.cer"
+                aria-describedby="cert-import-pem-hint"
+                onChange={(event) => setFile(event.target.files?.[0] ?? null)}
+                className="mt-0.5 block w-full text-sm"
+              />
+            </label>
+            <span
+              id="cert-import-pem-hint"
+              className="mt-0.5 block text-xs text-slate-400"
+            >
+              {t("certificates.importPemHint")}
             </span>
-            <input
-              type="file"
-              required
-              accept=".pem,.crt,.cer"
-              onChange={(event) => setFile(event.target.files?.[0] ?? null)}
-              className="mt-0.5 block w-full text-sm"
-            />
-          </label>
-          <label className="block">
-            <span className="text-xs text-slate-500">
-              {t("certificates.privateKey")}
+          </div>
+          <div className="block">
+            <label className="block">
+              <span className="text-xs text-slate-500">
+                {t("certificates.privateKey")}
+              </span>
+              <input
+                type="file"
+                accept=".pem,.key"
+                aria-describedby="cert-import-key-hint"
+                onChange={(event) =>
+                  setKeyFile(event.target.files?.[0] ?? null)
+                }
+                className="mt-0.5 block w-full text-sm"
+              />
+            </label>
+            <span
+              id="cert-import-key-hint"
+              className="mt-0.5 block text-xs text-slate-400"
+            >
+              {t("certificates.importKeyHint")}
             </span>
-            <input
-              type="file"
-              accept=".pem,.key"
-              onChange={(event) => setKeyFile(event.target.files?.[0] ?? null)}
-              className="mt-0.5 block w-full text-sm"
-            />
-          </label>
+          </div>
           <label className="block">
             <span className="text-xs text-slate-500">
               {t("certificates.name")}

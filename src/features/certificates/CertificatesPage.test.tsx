@@ -280,11 +280,26 @@ describe("CertificatesPage", () => {
     createdAt: "2026-01-01T00:00:00Z",
     updatedAt: "2026-01-01T00:00:00Z",
     targets: [],
-    versions: [],
+    versions: [
+      {
+        id: 1,
+        thumbprint: "AAA",
+        notBefore: "2026-01-01T00:00:00Z",
+        notAfter: "2027-01-01T00:00:00Z",
+        issuer: "Example CA",
+        subject: "CN=web.example",
+        source: "ProxyRoute",
+        createdAt: "2026-01-01T00:00:00Z",
+      },
+    ],
     deployments: [],
   });
 
-  const stubDetail = (hasStoredKey: boolean) =>
+  const stubDetail = (
+    hasStoredKey: boolean,
+    haproxyInstances: unknown[] = [],
+    servers: unknown[] = [],
+  ) =>
     vi.stubGlobal(
       "fetch",
       vi.fn(async (input: RequestInfo | URL) => {
@@ -293,7 +308,15 @@ describe("CertificatesPage", () => {
         if (url.includes("/api/certificates/acme/orders")) return json([]);
         if (url.endsWith("/api/certificates/1"))
           return json(detailFixture(hasStoredKey));
-        if (url.endsWith("/api/haproxy/instances")) return json([]);
+        if (url.endsWith("/api/haproxy/instances"))
+          return json(haproxyInstances);
+        if (url.includes("/api/servers"))
+          return json({
+            items: servers,
+            total: servers.length,
+            page: 1,
+            pageSize: 20,
+          });
         throw new Error(`unexpected fetch ${url}`);
       }),
     );
@@ -344,7 +367,109 @@ describe("CertificatesPage", () => {
       target: { value: "HaproxyPath" },
     });
 
-    expect(screen.getByText("Certificate path")).toBeInTheDocument();
+    expect(screen.getByText("PEM file path")).toBeInTheDocument();
     expect(screen.getByText("Configuration path")).toBeInTheDocument();
+  });
+
+  it("shows the material section in the details", async () => {
+    stubDetail(true);
+    renderPage();
+    await openDetails();
+
+    expect(screen.getByText("Material")).toBeInTheDocument();
+    expect(screen.getByText("Public certificate")).toBeInTheDocument();
+    expect(screen.getByText("Private key")).toBeInTheDocument();
+    expect(
+      screen.getByText("Present and encrypted; downloadable"),
+    ).toBeInTheDocument();
+    expect(screen.getByText("SHA-256 fingerprint")).toBeInTheDocument();
+    expect(screen.getByText("1 version")).toBeInTheDocument();
+  });
+
+  it("previews what an HAProxy file deployment will write", async () => {
+    stubDetail(false, [
+      {
+        id: 7,
+        name: "haproxy-1",
+        detectedConfigPath: "/etc/haproxy/haproxy.cfg",
+      },
+    ]);
+    renderPage();
+    await openDetails();
+
+    fireEvent.change(screen.getByLabelText("Deployment type"), {
+      target: { value: "HaproxyPath" },
+    });
+    fireEvent.change(screen.getByLabelText("HAProxy instance"), {
+      target: { value: "7" },
+    });
+    fireEvent.change(screen.getByLabelText("PEM file path"), {
+      target: { value: "/etc/haproxy/certs/web.pem" },
+    });
+
+    expect(screen.getByText("What will be written")).toBeInTheDocument();
+    expect(screen.getByText("0600 (single file)")).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "haproxy -c -f /etc/haproxy/haproxy.cfg && systemctl reload haproxy",
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it("previews an HAProxy storage deployment", async () => {
+    stubDetail(false, [
+      {
+        id: 7,
+        name: "haproxy-1",
+        detectedConfigPath: "/etc/haproxy/haproxy.cfg",
+      },
+    ]);
+    renderPage();
+    await openDetails();
+    await screen.findByRole("option", { name: "haproxy-1" });
+
+    fireEvent.change(screen.getByLabelText("HAProxy instance"), {
+      target: { value: "7" },
+    });
+
+    const preview = screen
+      .getByText("What will be written")
+      .closest("div") as HTMLElement;
+    expect(preview).not.toBeNull();
+    expect(screen.getByText("Managed by HAProxy")).toBeInTheDocument();
+    expect(screen.getByText("No local reload")).toBeInTheDocument();
+    expect(within(preview).getByText("web.example")).toBeInTheDocument();
+  });
+
+  it("previews an nginx deployment", async () => {
+    stubDetail(false, [], [{ id: 3, name: "nginx-1" }]);
+    renderPage();
+    await openDetails();
+
+    fireEvent.change(screen.getByLabelText("Deployment type"), {
+      target: { value: "NginxPath" },
+    });
+    await screen.findByRole("option", { name: "nginx-1" });
+    fireEvent.change(screen.getByLabelText("Server"), {
+      target: { value: "3" },
+    });
+    fireEvent.change(screen.getByLabelText("Certificate path"), {
+      target: { value: "/etc/nginx/ssl/web.crt" },
+    });
+    fireEvent.change(screen.getByLabelText("Key path"), {
+      target: { value: "/etc/nginx/ssl/web.key" },
+    });
+
+    const preview = screen
+      .getByText("What will be written")
+      .closest("div") as HTMLElement;
+    expect(preview).not.toBeNull();
+    expect(
+      within(preview).getByText(/0644, Certificate \+ chain/),
+    ).toBeInTheDocument();
+    expect(within(preview).getByText(/0600, Private key/)).toBeInTheDocument();
+    expect(
+      screen.getByText("nginx -t && systemctl reload nginx"),
+    ).toBeInTheDocument();
   });
 });
