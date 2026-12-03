@@ -86,6 +86,26 @@ const EMPTY_FILTERS: Record<ColumnKey, string> = {
 
 type SortState = { key: ColumnKey; dir: "asc" | "desc" };
 
+type NumericOp = ">" | ">=" | "<" | "<=" | "=";
+type NumericFilter = { op: NumericOp; value: number };
+const NUMERIC_COLUMNS = new Set<ColumnKey>([
+  "cpu",
+  "memory",
+  "swap",
+  "disk",
+  "load",
+]);
+function parseNumericFilter(raw: string): NumericFilter | "invalid" | null {
+  const text = raw.trim().replace(",", ".");
+  if (!text) return null;
+  const match = /^(>=|<=|>|<|=)?\s*(-?\d+(?:\.\d+)?)$/.exec(text);
+  if (!match) return "invalid";
+  return {
+    op: (match[1] as NumericOp | undefined) ?? ">",
+    value: Number(match[2]),
+  };
+}
+
 export function HomeResources() {
   const { language, t } = useI18n();
   const [minutes, setMinutes] = useState<MonitoringMinutes>(1440);
@@ -127,6 +147,10 @@ export function HomeResources() {
           minimumFractionDigits: 1,
           maximumFractionDigits: 1,
         })}%`;
+  const percentOf = (used: number | null, total: number | null) =>
+    used == null || total == null || total <= 0
+      ? null
+      : Math.round((1000 * used) / total) / 10;
   const gigabytes = (megabytes: number | null) =>
     megabytes == null ? t("home.resources.na") : number(megabytes / 1024);
   const barColor = (
@@ -228,7 +252,7 @@ export function HomeResources() {
       case "swap":
         return `${percent(server.swapPercent)} ${swapDetail(server)}`;
       case "disk":
-        return `${percent(server.diskPercent)} ${diskDetail(server)}`;
+        return `${percent(percentOf(server.diskUsedGb, server.diskTotalGb))} ${diskDetail(server)}`;
       case "load":
         return number(server.load1, 2);
       case "uptime":
@@ -252,7 +276,7 @@ export function HomeResources() {
       case "swap":
         return server.swapPercent ?? -1;
       case "disk":
-        return server.diskPercent ?? -1;
+        return percentOf(server.diskUsedGb, server.diskTotalGb) ?? -1;
       case "load":
         return server.load1 ?? -1;
       case "uptime":
@@ -263,12 +287,50 @@ export function HomeResources() {
           : -1;
     }
   };
+  const numericValue = (server: MonitoringServer, key: ColumnKey) => {
+    switch (key) {
+      case "cpu":
+        return server.cpuPercent;
+      case "memory":
+        return server.memoryPercent;
+      case "swap":
+        return server.swapPercent;
+      case "disk":
+        return percentOf(server.diskUsedGb, server.diskTotalGb);
+      case "load":
+        return server.load1;
+      default:
+        return null;
+    }
+  };
   const hasFilters = Object.values(filters).some(
     (value) => value.trim() !== "",
   );
   const visibleServers = sortedServers.filter((server) =>
     COLUMNS.every(({ key }) => {
-      const needle = filters[key].trim().toLowerCase();
+      const raw = filters[key];
+      if (NUMERIC_COLUMNS.has(key)) {
+        const filter = parseNumericFilter(raw);
+        if (filter === null) return true;
+        if (filter === "invalid") return false;
+        const value = numericValue(server, key);
+        if (value == null) return false;
+        switch (filter.op) {
+          case ">":
+            return value > filter.value;
+          case ">=":
+            return value >= filter.value;
+          case "<":
+            return value < filter.value;
+          case "<=":
+            return value <= filter.value;
+          case "=":
+            return value === filter.value;
+          default:
+            return false;
+        }
+      }
+      const needle = raw.trim().toLowerCase();
       if (!needle) return true;
       const haystack = key === "status" ? server.status : cellText(server, key);
       return haystack.toLowerCase().includes(needle);
@@ -307,7 +369,7 @@ export function HomeResources() {
         <div className="flex flex-col items-end gap-1">
           <p className="text-xs text-slate-500">
             {t("home.resources.updated", {
-              time: formatTime(overview.dataUpdatedAt),
+              time: formatTime(overview.data?.capturedAtUtc ?? null),
             })}
           </p>
           <div className="flex items-center gap-2 text-xs text-slate-500">
@@ -559,49 +621,72 @@ export function HomeResources() {
                   })}
                 </tr>
                 <tr>
-                  {COLUMNS.map((column) => (
-                    <th key={column.key} className="px-3 pb-2 font-normal">
-                      {column.key === "status" ? (
-                        <select
-                          value={filters.status}
-                          onChange={(event) =>
-                            setFilters((current) => ({
-                              ...current,
-                              status: event.target.value,
-                            }))
-                          }
-                          aria-label={t("home.resources.filter", {
-                            column: t(column.label),
-                          })}
-                          className="w-full rounded border border-slate-300 bg-white px-1 py-0.5 text-xs normal-case"
-                        >
-                          <option value="">
-                            {t("home.resources.filterAll")}
-                          </option>
-                          {STATUSES.map((status) => (
-                            <option key={status} value={status}>
-                              {statusLabel(status)}
+                  {COLUMNS.map((column) => {
+                    const numeric = NUMERIC_COLUMNS.has(column.key);
+                    return (
+                      <th key={column.key} className="px-3 pb-2 font-normal">
+                        {column.key === "status" ? (
+                          <select
+                            value={filters.status}
+                            onChange={(event) =>
+                              setFilters((current) => ({
+                                ...current,
+                                status: event.target.value,
+                              }))
+                            }
+                            aria-label={t("home.resources.filter", {
+                              column: t(column.label),
+                            })}
+                            className="w-full rounded border border-slate-300 bg-white px-1 py-0.5 text-xs normal-case"
+                          >
+                            <option value="">
+                              {t("home.resources.filterAll")}
                             </option>
-                          ))}
-                        </select>
-                      ) : (
-                        <input
-                          type="search"
-                          value={filters[column.key]}
-                          onChange={(event) =>
-                            setFilters((current) => ({
-                              ...current,
-                              [column.key]: event.target.value,
-                            }))
-                          }
-                          aria-label={t("home.resources.filter", {
-                            column: t(column.label),
-                          })}
-                          className="w-full min-w-16 rounded border border-slate-300 px-1 py-0.5 text-xs normal-case"
-                        />
-                      )}
-                    </th>
-                  ))}
+                            {STATUSES.map((status) => (
+                              <option key={status} value={status}>
+                                {statusLabel(status)}
+                              </option>
+                            ))}
+                          </select>
+                        ) : (
+                          <input
+                            type="search"
+                            value={filters[column.key]}
+                            onChange={(event) =>
+                              setFilters((current) => ({
+                                ...current,
+                                [column.key]: event.target.value,
+                              }))
+                            }
+                            inputMode={numeric ? "decimal" : undefined}
+                            placeholder={
+                              numeric
+                                ? t(
+                                    column.key === "load"
+                                      ? "home.resources.filterLoadPlaceholder"
+                                      : "home.resources.filterNumericPlaceholder",
+                                  )
+                                : undefined
+                            }
+                            title={
+                              numeric
+                                ? t("home.resources.filterNumericHint")
+                                : undefined
+                            }
+                            aria-description={
+                              numeric
+                                ? t("home.resources.filterNumericHint")
+                                : undefined
+                            }
+                            aria-label={t("home.resources.filter", {
+                              column: t(column.label),
+                            })}
+                            className="w-full min-w-16 rounded border border-slate-300 px-1 py-0.5 text-xs normal-case"
+                          />
+                        )}
+                      </th>
+                    );
+                  })}
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
@@ -661,11 +746,13 @@ export function HomeResources() {
                       )}
                     />
                     <MetricCell
-                      value={percent(server.diskPercent)}
+                      value={percent(
+                        percentOf(server.diskUsedGb, server.diskTotalGb),
+                      )}
                       detail={diskDetail(server)}
-                      percent={server.diskPercent}
+                      percent={percentOf(server.diskUsedGb, server.diskTotalGb)}
                       color={barColor(
-                        server.diskPercent,
+                        percentOf(server.diskUsedGb, server.diskTotalGb),
                         overview.data.thresholds.diskWarningPercent,
                         overview.data.thresholds.diskCriticalPercent,
                       )}
