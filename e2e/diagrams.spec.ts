@@ -1,11 +1,29 @@
 import { randomUUID } from "node:crypto";
 import { expect, test } from "@playwright/test";
+import { cleanupAll, deleteBySearch } from "./cleanup";
 import { login } from "./helpers";
+
+let cleanupProvider = "";
+let cleanupDiagram = "";
+
+test.afterEach(async ({ page }) => {
+  try {
+    await cleanupAll(page, [
+      () => deleteBySearch(page, "/diagrams", cleanupDiagram),
+      () => deleteBySearch(page, "/providers", cleanupProvider),
+    ]);
+  } finally {
+    cleanupProvider = "";
+    cleanupDiagram = "";
+  }
+});
 
 test("diagramma: crea, salva layout e riapre", async ({ page }) => {
   const suffix = randomUUID().slice(0, 8);
   const provider = `Diagramma Provider ${suffix}`;
   const diagram = `Diagramma E2E ${suffix}`;
+  cleanupProvider = provider;
+  cleanupDiagram = diagram;
 
   await login(page);
 

@@ -1,6 +1,33 @@
 import { randomUUID } from "node:crypto";
 import { expect, test } from "@playwright/test";
+import {
+  cleanupAll,
+  deleteApplicationVersions,
+  deleteBySearch,
+  deleteEnvironment,
+  deleteProviderLink,
+} from "./cleanup";
 import { login } from "./helpers";
+
+const cleanup = { provider: "", environment: "", application: "", project: "" };
+
+test.afterEach(async ({ page }) => {
+  try {
+    await cleanupAll(page, [
+      () => deleteBySearch(page, "/projects", cleanup.project),
+      () => deleteApplicationVersions(page, cleanup.application),
+      () => deleteBySearch(page, "/applications", cleanup.application),
+      () => deleteProviderLink(page, cleanup.environment, cleanup.provider),
+      () => deleteEnvironment(page, cleanup.environment),
+      () => deleteBySearch(page, "/providers", cleanup.provider),
+    ]);
+  } finally {
+    cleanup.provider = "";
+    cleanup.environment = "";
+    cleanup.application = "";
+    cleanup.project = "";
+  }
+});
 
 test("inventario: provider, ambiente, applicazione e progetto", async ({
   page,
@@ -10,6 +37,10 @@ test("inventario: provider, ambiente, applicazione e progetto", async ({
   const environment = `Ambiente E2E ${suffix}`;
   const application = `Applicazione E2E ${suffix}`;
   const project = `Progetto E2E ${suffix}`;
+  cleanup.provider = provider;
+  cleanup.environment = environment;
+  cleanup.application = application;
+  cleanup.project = project;
 
   await login(page);
 
@@ -26,6 +57,7 @@ test("inventario: provider, ambiente, applicazione e progetto", async ({
     .getByRole("button", { name: "Edit" })
     .click();
   provider = `${provider} (mod)`;
+  cleanup.provider = provider;
   await page.getByLabel("Name", { exact: true }).fill(provider);
   await page.getByRole("dialog").getByRole("button", { name: "Save" }).click();
   await page.getByRole("textbox", { name: "Search" }).fill(provider);
