@@ -199,6 +199,41 @@ describe("HomeResources", () => {
     expect(screen.getByText("1 / 8 GB")).toBeTruthy();
   });
 
+  it("mostra i valori reali nelle celle delle metriche", async () => {
+    stubApi(overview);
+    renderResources();
+    await screen.findByText("25.8%");
+
+    const table = screen.getByRole("table");
+    expect(within(table).getByText("7.6 / 8 core")).toBeTruthy();
+    expect(within(table).getByText("0.4 / 4 core")).toBeTruthy();
+    expect(within(table).getByText("4 / 8 GB")).toBeTruthy();
+    expect(within(table).getByText("1 / 4 GB")).toBeTruthy();
+    expect(within(table).getByText("0 / 2 GB")).toBeTruthy();
+    expect(within(table).getByText("0 / 1 GB")).toBeTruthy();
+    expect(within(table).getByText("40 / 100 GB")).toBeTruthy();
+    expect(within(table).getByText("20 / 50 GB")).toBeTruthy();
+  });
+
+  it("filtra per il valore reale mostrato", async () => {
+    stubApi(overview);
+    renderResources();
+    await screen.findByText("25.8%");
+
+    const cpu = screen.getByLabelText("Filter CPU");
+    fireEvent.change(cpu, { target: { value: "8" } });
+    expect(rowNames()).toEqual(["web-1"]);
+
+    fireEvent.change(cpu, { target: { value: "0.4" } });
+    expect(rowNames()).toEqual(["db-1"]);
+
+    fireEvent.change(cpu, { target: { value: "" } });
+    fireEvent.change(screen.getByLabelText("Filter Disk"), {
+      target: { value: "100" },
+    });
+    expect(rowNames()).toEqual(["web-1"]);
+  });
+
   it("mostra aggiornamento, countdown e pulsante manuale", async () => {
     const mock = stubApi(overview);
     renderResources();

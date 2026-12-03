@@ -187,6 +187,32 @@ export function HomeResources() {
       : null;
   const refreshing = overview.isFetching || series.isFetching;
 
+  const cpuDetail = (server: MonitoringServer) => {
+    const used =
+      server.cpuPercent == null || server.cpuCores == null
+        ? null
+        : (server.cpuPercent / 100) * server.cpuCores;
+    return t("home.resources.cpuDetail", {
+      used: number(used, 1),
+      total: number(server.cpuCores),
+    });
+  };
+  const memoryDetail = (server: MonitoringServer) =>
+    `${t("home.resources.gbDetail", {
+      used: gigabytes(server.memoryUsedMb),
+      total: gigabytes(server.memoryTotalMb),
+    })} GB`;
+  const swapDetail = (server: MonitoringServer) =>
+    `${t("home.resources.gbDetail", {
+      used: gigabytes(server.swapUsedMb),
+      total: gigabytes(server.swapTotalMb),
+    })} GB`;
+  const diskDetail = (server: MonitoringServer) =>
+    `${t("home.resources.gbDetail", {
+      used: number(server.diskUsedGb),
+      total: number(server.diskTotalGb),
+    })} GB`;
+
   const cellText = (server: MonitoringServer, key: ColumnKey) => {
     switch (key) {
       case "name":
@@ -196,13 +222,13 @@ export function HomeResources() {
       case "status":
         return statusLabel(server.status);
       case "cpu":
-        return percent(server.cpuPercent);
+        return `${percent(server.cpuPercent)} ${cpuDetail(server)}`;
       case "memory":
-        return percent(server.memoryPercent);
+        return `${percent(server.memoryPercent)} ${memoryDetail(server)}`;
       case "swap":
-        return percent(server.swapPercent);
+        return `${percent(server.swapPercent)} ${swapDetail(server)}`;
       case "disk":
-        return percent(server.diskPercent);
+        return `${percent(server.diskPercent)} ${diskDetail(server)}`;
       case "load":
         return number(server.load1, 2);
       case "uptime":
@@ -601,6 +627,7 @@ export function HomeResources() {
                     </td>
                     <MetricCell
                       value={percent(server.cpuPercent)}
+                      detail={cpuDetail(server)}
                       percent={server.cpuPercent}
                       color={barColor(
                         server.cpuPercent,
@@ -610,6 +637,7 @@ export function HomeResources() {
                     />
                     <MetricCell
                       value={percent(server.memoryPercent)}
+                      detail={memoryDetail(server)}
                       percent={server.memoryPercent}
                       color={barColor(
                         server.memoryPercent,
@@ -619,6 +647,7 @@ export function HomeResources() {
                     />
                     <MetricCell
                       value={percent(server.swapPercent)}
+                      detail={swapDetail(server)}
                       percent={server.swapPercent}
                       color={barColor(
                         server.swapPercent,
@@ -628,6 +657,7 @@ export function HomeResources() {
                     />
                     <MetricCell
                       value={percent(server.diskPercent)}
+                      detail={diskDetail(server)}
                       percent={server.diskPercent}
                       color={barColor(
                         server.diskPercent,
@@ -697,16 +727,23 @@ function Bar({ percent, color }: { percent: number | null; color: string }) {
 
 function MetricCell({
   value,
+  detail,
   percent,
   color,
 }: {
   value: string;
+  detail?: string;
   percent: number | null;
   color: string;
 }) {
   return (
     <td className="px-3 py-2 text-slate-600 tabular-nums">
       <span>{value}</span>
+      {detail && (
+        <span className="block text-[11px] text-slate-500 tabular-nums">
+          {detail}
+        </span>
+      )}
       <Bar percent={percent} color={color} />
     </td>
   );
