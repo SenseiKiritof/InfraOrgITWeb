@@ -235,17 +235,38 @@ describe("HomeResources", () => {
     await screen.findByText("25.8%");
 
     const cpu = screen.getByLabelText("Filter CPU");
-    fireEvent.change(cpu, { target: { value: "8" } });
+    fireEvent.change(cpu, { target: { value: "> 90" } });
     expect(rowNames()).toEqual(["web-1"]);
 
-    fireEvent.change(cpu, { target: { value: "0.4" } });
+    fireEvent.change(cpu, { target: { value: ">= 95" } });
+    expect(rowNames()).toEqual(["web-1"]);
+
+    fireEvent.change(cpu, { target: { value: "< 50" } });
+    expect(rowNames()).toEqual(["db-1"]);
+
+    fireEvent.change(cpu, { target: { value: "<= 10" } });
+    expect(rowNames()).toEqual(["db-1"]);
+
+    fireEvent.change(cpu, { target: { value: "= 10" } });
     expect(rowNames()).toEqual(["db-1"]);
 
     fireEvent.change(cpu, { target: { value: "" } });
-    fireEvent.change(screen.getByLabelText("Filter Disk"), {
-      target: { value: "100" },
+    fireEvent.change(screen.getByLabelText("Filter Load"), {
+      target: { value: "> 1" },
     });
     expect(rowNames()).toEqual(["web-1"]);
+  });
+
+  it("non corrisponde nulla con un filtro numerico non valido", async () => {
+    stubApi(overview);
+    renderResources();
+    await screen.findByText("25.8%");
+
+    fireEvent.change(screen.getByLabelText("Filter CPU"), {
+      target: { value: "> abc" },
+    });
+
+    expect(screen.getByText("No servers match the filters.")).toBeTruthy();
   });
 
   it("mostra aggiornamento, countdown e pulsante manuale", async () => {
@@ -255,6 +276,10 @@ describe("HomeResources", () => {
     expect(
       await screen.findByText(/^Updated at \d{1,2}:\d{2}:\d{2}/),
     ).toBeTruthy();
+    const captured = new Date(overview.capturedAtUtc ?? "").toLocaleTimeString(
+      "en-GB",
+    );
+    expect(await screen.findByText(`Updated at ${captured}`)).toBeTruthy();
     expect(screen.getByText(/^Next update in \d+s$/)).toBeTruthy();
     const refresh = screen.getByRole("button", { name: "Refresh" });
     expect(refresh.hasAttribute("disabled")).toBe(false);
@@ -264,6 +289,37 @@ describe("HomeResources", () => {
       expect(callsTo(mock, "/api/monitoring/overview")).toBe(2);
       expect(callsTo(mock, "/api/monitoring/series")).toBe(2);
     });
+  });
+
+  it("allinea la percentuale disco ai valori mostrati", async () => {
+    stubApi({
+      ...overview,
+      servers: [
+        {
+          ...overview.servers[0],
+          diskUsedGb: 4.2,
+          diskTotalGb: 9.7,
+          diskPercent: 42.8,
+        },
+      ],
+      totals: { ...overview.totals, servers: 1, online: 1 },
+    });
+    renderResources();
+    await screen.findByText("25.8%");
+
+    const table = screen.getByRole("table");
+    expect(within(table).getByText(/^43.3%/)).toBeTruthy();
+    expect(table.textContent).toContain("4.2 / 9.7 GB");
+
+    fireEvent.change(screen.getByLabelText("Filter Disk"), {
+      target: { value: "> 43" },
+    });
+    expect(rowNames()).toEqual(["web-1"]);
+
+    fireEvent.change(screen.getByLabelText("Filter Disk"), {
+      target: { value: "> 44" },
+    });
+    expect(screen.getByText("No servers match the filters.")).toBeTruthy();
   });
 
   it("fa scendere il countdown ogni secondo", async () => {
