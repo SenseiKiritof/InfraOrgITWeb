@@ -89,6 +89,16 @@ const EMPTY_FILTERS: Record<ColumnKey, string> = {
 
 type SortState = { key: ColumnKey; dir: "asc" | "desc" };
 
+const ipSortKey = (value: string) => {
+  const parts = value.split(".").map(Number);
+  if (
+    parts.length !== 4 ||
+    parts.some((part) => !Number.isInteger(part) || part < 0 || part > 255)
+  )
+    return Number.MAX_SAFE_INTEGER;
+  return ((parts[0] * 256 + parts[1]) * 256 + parts[2]) * 256 + parts[3];
+};
+
 type NumericOp = ">" | ">=" | "<" | "<=" | "=";
 type NumericFilter = { op: NumericOp; value: number };
 const NUMERIC_COLUMNS = new Set<ColumnKey>([
@@ -271,7 +281,7 @@ export function HomeResources() {
       case "name":
         return server.name;
       case "ip":
-        return server.ipAddress;
+        return ipSortKey(server.ipAddress);
       case "environment":
         return server.environment;
       case "status":

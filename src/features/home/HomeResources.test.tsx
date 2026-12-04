@@ -87,7 +87,7 @@ const overview: MonitoringOverview = {
     {
       id: 1,
       name: "web-1",
-      ipAddress: "10.0.0.10",
+      ipAddress: "10.253.195.34",
       environment: "Prod",
       status: "Critical",
       issues: ["cpu"],
@@ -113,7 +113,7 @@ const overview: MonitoringOverview = {
     {
       id: 2,
       name: "db-1",
-      ipAddress: "10.0.0.11",
+      ipAddress: "10.31.184.171",
       environment: "Test",
       status: "Ok",
       issues: [],
@@ -196,8 +196,8 @@ describe("HomeResources", () => {
     expect(screen.getByText(/Servers to check/)).toBeTruthy();
     expect(screen.getAllByText("web-1").length).toBeGreaterThan(0);
     const table = screen.getByRole("table");
-    expect(within(table).getByText("10.0.0.10")).toBeTruthy();
-    expect(within(table).getByText("10.0.0.11")).toBeTruthy();
+    expect(within(table).getByText("10.253.195.34")).toBeTruthy();
+    expect(within(table).getByText("10.31.184.171")).toBeTruthy();
     expect(screen.getByText("Uptime")).toBeTruthy();
     expect(screen.getAllByText("Swap").length).toBeGreaterThanOrEqual(2);
     expect(screen.getByText("12.5%")).toBeTruthy();
@@ -232,6 +232,16 @@ describe("HomeResources", () => {
     expect(within(table).getByText("0 / 1 GB")).toBeTruthy();
     expect(within(table).getByText("40 / 100 GB")).toBeTruthy();
     expect(within(table).getByText("20 / 50 GB")).toBeTruthy();
+  });
+
+  it("ordina gli IP per ottetti numerici", async () => {
+    stubApi(overview);
+    renderResources();
+    await screen.findByText("25.8%");
+
+    fireEvent.click(screen.getByRole("button", { name: "Sort by IP" }));
+
+    expect(rowNames()).toEqual(["db-1", "web-1"]);
   });
 
   it("filtra per il valore reale mostrato", async () => {
