@@ -427,6 +427,38 @@ export function testHaproxyInstance(
   }>(`/api/haproxy/instances/${id}/test`, { method: "POST" }, csrfToken);
 }
 
+export interface HaproxyConfigInput {
+  frontendName: string | null;
+  newFrontend: boolean;
+  frontendMode: "http" | "tcp" | null;
+  bind: string | null;
+  backendName: string;
+  newBackend: boolean;
+  backendMode: "http" | "tcp" | null;
+  serverName: string | null;
+  serverAddress: string | null;
+  serverPort: number | null;
+  host: string | null;
+  path: string | null;
+}
+
+export interface HaproxyConfigResult {
+  reloadId: string | null;
+  status: string;
+}
+
+export function applyHaproxyConfig(
+  instanceId: number,
+  input: HaproxyConfigInput,
+  csrf: string,
+): Promise<HaproxyConfigResult> {
+  return apiFetch<HaproxyConfigResult>(
+    `/api/haproxy/instances/${instanceId}/config`,
+    { method: "POST", body: JSON.stringify(input) },
+    csrf,
+  );
+}
+
 export function refreshHaproxyInstance(
   id: number,
   csrfToken: string,

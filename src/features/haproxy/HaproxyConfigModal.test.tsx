@@ -1,0 +1,184 @@
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { HaproxyInstance, HaproxyRoute } from "../../lib/haproxy";
+import { LanguageProvider } from "../../lib/i18n";
+import { HaproxyConfigModal } from "./HaproxyConfigModal";
+
+const instance: HaproxyInstance = {
+  id: 5,
+  serverId: 2,
+  serverName: "lb-01",
+  providerEnvironmentId: 3,
+  environmentLabel: "Test",
+  serverApplicationId: null,
+  clusterId: null,
+  clusterName: null,
+  name: "haproxy-test",
+  baseUrl: "https://lb-01:9000",
+  transport: "Direct",
+  apiHost: "lb-01",
+  apiPort: 9000,
+  apiVersion: "v3",
+  effectiveApiVersion: "v3",
+  monitoringChoice: "Enabled",
+  discoveryStatus: "Ready",
+  detectedVersion: "2.9",
+  detectedConfigPath: "/etc/haproxy/haproxy.cfg",
+  lastSeenAt: null,
+  lastTestAt: null,
+  lastTestStatus: null,
+  lastTestDetail: null,
+  lastRefreshAt: null,
+  lastRefreshStatus: null,
+  lastRefreshDetail: null,
+  routeCount: 0,
+  serverCount: 0,
+  certificateCount: 0,
+  username: null,
+  statsUsername: null,
+  statsBaseUrl: null,
+  caPem: null,
+  hasCredentials: false,
+  allowSelfSigned: false,
+};
+
+const existingRoute: HaproxyRoute = {
+  id: 1,
+  frontend: "fe_main",
+  bind: ":443",
+  mode: "http",
+  host: "app.example.com",
+  path: "/",
+  backend: "be_app",
+  isDefault: false,
+  rawCondition: null,
+  configurationVersion: null,
+  collectedAt: "2026-01-01T00:00:00Z",
+  proxyRouteId: null,
+  proxyRouteLabel: null,
+  applicationName: null,
+  hostPort: null,
+};
+
+function renderModal(routes: HaproxyRoute[], onApplied = vi.fn()) {
+  render(
+    <LanguageProvider initialLanguage="en">
+      <HaproxyConfigModal
+        instance={instance}
+        routes={routes}
+        csrf="csrf"
+        onClose={() => {}}
+        onApplied={onApplied}
+      />
+    </LanguageProvider>,
+  );
+  return onApplied;
+}
+
+describe("HaproxyConfigModal", () => {
+  beforeEach(() => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(
+        async () =>
+          new Response(
+            JSON.stringify({ reloadId: "rl-1", status: "Applied" }),
+            { status: 200, headers: { "Content-Type": "application/json" } },
+          ),
+      ),
+    );
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("defaults to new frontend and backend and submits", async () => {
+    const onApplied = renderModal([]);
+
+    expect(screen.getByText(/No existing frontend/)).toBeTruthy();
+    expect(screen.getByText(/No existing backend/)).toBeTruthy();
+
+    fireEvent.change(screen.getByLabelText("Frontend name"), {
+      target: { value: "fe_app" },
+    });
+    fireEvent.change(screen.getByLabelText("Backend name"), {
+      target: { value: "be_app" },
+    });
+    fireEvent.change(screen.getByLabelText("Server address"), {
+      target: { value: "10.0.0.5" },
+    });
+    fireEvent.change(screen.getByLabelText("Host"), {
+      target: { value: "app.example.com" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Apply" }));
+
+    await waitFor(() =>
+      expect(screen.getByText("Configuration applied")).toBeTruthy(),
+    );
+    const call = vi.mocked(fetch).mock.calls[0];
+    expect(String(call[0])).toBe("/api/haproxy/instances/5/config");
+    const body = JSON.parse(String(call[1]?.body));
+    expect(body.newFrontend).toBe(true);
+    expect(body.newBackend).toBe(true);
+    expect(body.frontendName).toBe("fe_app");
+    expect(body.backendName).toBe("be_app");
+    expect(body.serverAddress).toBe("10.0.0.5");
+    expect(body.host).toBe("app.example.com");
+    expect(onApplied).toHaveBeenCalled();
+  });
+
+  it("defaults to existing entries and requires the host", async () => {
+    const onApplied = renderModal([existingRoute]);
+
+    fireEvent.click(screen.getByRole("button", { name: "Apply" }));
+    expect(
+      screen.getByText("Host is required for an existing frontend."),
+    ).toBeTruthy();
+    expect(vi.mocked(fetch)).not.toHaveBeenCalled();
+
+    fireEvent.change(screen.getByLabelText("Host"), {
+      target: { value: "app.example.com" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Apply" }));
+
+    await waitFor(() => expect(onApplied).toHaveBeenCalled());
+    const body = JSON.parse(String(vi.mocked(fetch).mock.calls[0][1]?.body));
+    expect(body.newFrontend).toBe(false);
+    expect(body.newBackend).toBe(false);
+    expect(body.frontendName).toBe("fe_main");
+    expect(body.backendName).toBe("be_app");
+  });
+
+  it("shows the API error without calling onApplied", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(
+        async () =>
+          new Response(JSON.stringify({ detail: "Config non valida" }), {
+            status: 422,
+            headers: { "Content-Type": "application/json" },
+          }),
+      ),
+    );
+    const onApplied = renderModal([]);
+
+    fireEvent.change(screen.getByLabelText("Frontend name"), {
+      target: { value: "fe_app" },
+    });
+    fireEvent.change(screen.getByLabelText("Backend name"), {
+      target: { value: "be_app" },
+    });
+    fireEvent.change(screen.getByLabelText("Server address"), {
+      target: { value: "10.0.0.5" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Apply" }));
+
+    await waitFor(() =>
+      expect(screen.getByRole("alert").textContent).toContain(
+        "Config non valida",
+      ),
+    );
+    expect(onApplied).not.toHaveBeenCalled();
+  });
+});

@@ -794,6 +794,45 @@ const it = {
   "haproxy.servedHosts": "Host serviti",
   "haproxy.noServedHosts": "Nessun host servito da questa istanza.",
   "haproxy.storageCertificates": "File nello storage HAProxy",
+  "haproxy.configTitle": "Nuova rotta / backend",
+  "haproxy.configHint":
+    "Crea un frontend e un backend e collegali con una rotta. La configurazione viene validata e applicata con reload di HAProxy.",
+  "haproxy.configFrontend": "Frontend",
+  "haproxy.configNewFrontend": "Nuovo frontend",
+  "haproxy.configBackend": "Backend",
+  "haproxy.configNewBackend": "Nuovo backend",
+  "haproxy.configFrontendName": "Nome frontend",
+  "haproxy.configBackendName": "Nome backend",
+  "haproxy.configFrontendMode": "Modalità frontend",
+  "haproxy.configBackendMode": "Modalità backend",
+  "haproxy.configBind": "Bind",
+  "haproxy.configBindHint": "Esempi: :443, 0.0.0.0:443, [::]:443.",
+  "haproxy.configServerName": "Nome server",
+  "haproxy.configServerAddress": "Indirizzo server",
+  "haproxy.configServerPort": "Porta server",
+  "haproxy.configHost": "Host",
+  "haproxy.configPath": "Percorso",
+  "haproxy.configRouteHint":
+    "Con un frontend nuovo l'Host è opzionale: senza Host il backend diventa default_backend.",
+  "haproxy.configApply": "Applica",
+  "haproxy.configApplying": "Applicazione…",
+  "haproxy.configSuccess": "Configurazione applicata",
+  "haproxy.configReload": "Reload {id}: {status}",
+  "haproxy.configFailed": "Configurazione non applicata.",
+  "haproxy.configClose": "Chiudi",
+  "haproxy.configNoFrontends":
+    "Nessun frontend esistente: ne verrà creato uno nuovo.",
+  "haproxy.configNoBackends":
+    "Nessun backend esistente: ne verrà creato uno nuovo.",
+  "haproxy.configHostRequired":
+    "L'Host è obbligatorio per un frontend esistente.",
+  "haproxy.configServerRequired":
+    "Indirizzo e porta del server sono obbligatori per un backend nuovo.",
+  "haproxy.configInvalidName": "Nome obbligatorio.",
+  "haproxy.configBindRequired": "Il bind è obbligatorio per un frontend nuovo.",
+  "haproxy.configPathInvalid": "Il percorso deve iniziare con /.",
+  "haproxy.configModeMismatch":
+    "Frontend e backend nuovi devono avere lo stesso mode.",
 
   "serverUpdate.title": "Aggiornamenti sistema operativo",
   "serverUpdate.description":
@@ -2219,6 +2258,43 @@ const en: Record<TranslationKey, string> = {
   "haproxy.servedHosts": "Served hosts",
   "haproxy.noServedHosts": "No hosts served by this instance.",
   "haproxy.storageCertificates": "HAProxy storage files",
+  "haproxy.configTitle": "New route / backend",
+  "haproxy.configHint":
+    "Create a frontend and a backend and link them with a route. The configuration is validated and applied with a HAProxy reload.",
+  "haproxy.configFrontend": "Frontend",
+  "haproxy.configNewFrontend": "New frontend",
+  "haproxy.configBackend": "Backend",
+  "haproxy.configNewBackend": "New backend",
+  "haproxy.configFrontendName": "Frontend name",
+  "haproxy.configBackendName": "Backend name",
+  "haproxy.configFrontendMode": "Frontend mode",
+  "haproxy.configBackendMode": "Backend mode",
+  "haproxy.configBind": "Bind",
+  "haproxy.configBindHint": "Examples: :443, 0.0.0.0:443, [::]:443.",
+  "haproxy.configServerName": "Server name",
+  "haproxy.configServerAddress": "Server address",
+  "haproxy.configServerPort": "Server port",
+  "haproxy.configHost": "Host",
+  "haproxy.configPath": "Path",
+  "haproxy.configRouteHint":
+    "With a new frontend the Host is optional: without it the backend becomes the default_backend.",
+  "haproxy.configApply": "Apply",
+  "haproxy.configApplying": "Applying…",
+  "haproxy.configSuccess": "Configuration applied",
+  "haproxy.configReload": "Reload {id}: {status}",
+  "haproxy.configFailed": "Configuration not applied.",
+  "haproxy.configClose": "Close",
+  "haproxy.configNoFrontends":
+    "No existing frontend: a new one will be created.",
+  "haproxy.configNoBackends": "No existing backend: a new one will be created.",
+  "haproxy.configHostRequired": "Host is required for an existing frontend.",
+  "haproxy.configServerRequired":
+    "Server address and port are required for a new backend.",
+  "haproxy.configInvalidName": "Name is required.",
+  "haproxy.configBindRequired": "Bind is required for a new frontend.",
+  "haproxy.configPathInvalid": "Path must start with /.",
+  "haproxy.configModeMismatch":
+    "New frontend and backend must use the same mode.",
 
   "serverUpdate.title": "Operating system updates",
   "serverUpdate.description":
