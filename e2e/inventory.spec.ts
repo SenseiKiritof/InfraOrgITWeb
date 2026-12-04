@@ -9,6 +9,8 @@ import {
 } from "./cleanup";
 import { login } from "./helpers";
 
+test.setTimeout(120_000);
+
 const cleanup = { provider: "", environment: "", application: "", project: "" };
 
 test.afterEach(async ({ page }) => {

@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams } from "react-router-dom";
 import { useAuth } from "../../app/AuthProvider";
 import { AutocompleteSelect } from "../../components/AutocompleteSelect";
 import type { FormValues } from "../../components/EntitySection";
@@ -348,6 +348,7 @@ export function ServerDetailPage() {
   const csrf = session?.csrfToken ?? "";
   const access = useServerAccess();
   const queryClient = useQueryClient();
+  const navigate = useNavigate();
 
   const server = useQuery({
     queryKey: ["servers", "detail", serverId],
@@ -406,6 +407,8 @@ export function ServerDetailPage() {
     "all" | "selected" | null
   >(null);
   const [selectedTests, setSelectedTests] = useState<number[]>([]);
+  const [deleteBusy, setDeleteBusy] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!server.data) return;
@@ -634,6 +637,26 @@ export function ServerDetailPage() {
     });
   };
 
+  const removeServer = async () => {
+    if (!server.data) return;
+    if (!window.confirm(t("common.deleteConfirm", { name: server.data.name })))
+      return;
+    setDeleteError(null);
+    setDeleteBusy(true);
+    try {
+      await deleteEntity(`/api/servers/${serverId}`, csrf);
+      console.closeServer(serverId);
+      await queryClient.invalidateQueries({ queryKey: ["servers"] });
+      navigate("/servers");
+    } catch (cause) {
+      setDeleteError(
+        cause instanceof Error ? cause.message : t("common.deleteError"),
+      );
+    } finally {
+      setDeleteBusy(false);
+    }
+  };
+
   return (
     <section className="space-y-4">
       <PageHeaderSlot
@@ -692,10 +715,23 @@ export function ServerDetailPage() {
                 <span className="hidden sm:inline">{t("console.title")}</span>
                 <span className="sm:hidden">SSH</span>
               </button>
+              <button
+                type="button"
+                onClick={() => void removeServer()}
+                disabled={deleteBusy || !server.data}
+                className="rounded-md border border-red-300 px-3 py-1.5 text-sm font-medium text-red-700 hover:bg-red-50 disabled:opacity-40"
+              >
+                {t("common.delete")}
+              </button>
             </div>
           ) : undefined
         }
       />
+      {deleteError && (
+        <p role="alert" className="text-sm text-red-600">
+          {deleteError}
+        </p>
+      )}
       <RecordCard
         title={t("servers.details")}
         fields={
