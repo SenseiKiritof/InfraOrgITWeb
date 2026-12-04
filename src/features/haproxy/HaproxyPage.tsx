@@ -1,4 +1,4 @@
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   type PointerEvent as ReactPointerEvent,
   useCallback,
@@ -28,6 +28,7 @@ import {
   type HaproxyMetricPoint,
   type HaproxyRoute,
   type HaproxyServer,
+  refreshHaproxyInstance,
   replaceHaproxyCertificate,
   setHaproxyServerState,
   uploadHaproxyCertificate,
@@ -43,12 +44,17 @@ import {
   type TranslationKey,
   useI18n,
 } from "../../lib/i18n";
+import { useServerAccess } from "../../lib/useServerAccess";
+import { HaproxyConfigModal } from "./HaproxyConfigModal";
 
 export function HaproxyPage() {
   const { t, language } = useI18n();
   const { session } = useAuth();
   const csrf = session?.csrfToken ?? "";
+  const queryClient = useQueryClient();
+  const access = useServerAccess();
   const [selectedId, setSelectedId] = useState<number | null>(null);
+  const [configOpen, setConfigOpen] = useState(false);
   const [tab, setTab] = useState<
     "overview" | "routes" | "servers" | "certificates" | "protocol"
   >("overview");
@@ -143,6 +149,19 @@ export function HaproxyPage() {
     instances.data?.find((item) => item.id === selectedId) ??
     instances.data?.[0];
   const statsOnly = selected?.apiVersion === "stats";
+  const canConfig = Boolean(
+    selected &&
+      !statsOnly &&
+      (access.data?.adminEnvironmentIds ?? []).includes(
+        selected.providerEnvironmentId,
+      ),
+  );
+  const handleConfigApplied = () => {
+    void queryClient.invalidateQueries({ queryKey: ["haproxy"] });
+    if (selected) {
+      void refreshHaproxyInstance(selected.id, csrf).catch(() => undefined);
+    }
+  };
   const routes = useQuery({
     queryKey: ["haproxy", "routes", selected?.id],
     queryFn: () => getHaproxyRoutes(selected?.id ?? 0),
@@ -986,6 +1005,15 @@ export function HaproxyPage() {
               <span className="text-xs text-slate-500">
                 {tab === "routes" ? routeRows.length : serverRows.length}
               </span>
+            )}
+            {canConfig && (
+              <button
+                type="button"
+                onClick={() => setConfigOpen(true)}
+                className="ml-auto rounded-md border border-slate-300 px-3 py-1 text-xs font-medium"
+              >
+                {t("haproxy.configTitle")}
+              </button>
             )}
           </div>
 
@@ -2115,6 +2143,16 @@ export function HaproxyPage() {
             </div>
           )}
         </div>
+      )}
+
+      {configOpen && selected && canConfig && (
+        <HaproxyConfigModal
+          instance={selected}
+          routes={routes.data ?? []}
+          csrf={csrf}
+          onClose={() => setConfigOpen(false)}
+          onApplied={handleConfigApplied}
+        />
       )}
     </section>
   );
