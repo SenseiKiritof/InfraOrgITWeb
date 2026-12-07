@@ -81,6 +81,10 @@ export interface HaproxyServer {
   weight: number | null;
   collectedAt: string;
   applicationNames: string[];
+  configured?: boolean;
+  runtime?: boolean;
+  check?: string | null;
+  backup?: boolean;
 }
 
 export function getHaproxyRoutes(id: number): Promise<HaproxyRoute[]> {
@@ -89,6 +93,30 @@ export function getHaproxyRoutes(id: number): Promise<HaproxyRoute[]> {
 
 export function getHaproxyServers(id: number): Promise<HaproxyServer[]> {
   return apiFetch<HaproxyServer[]>(`/api/haproxy/instances/${id}/servers`);
+}
+
+export interface HaproxyReload {
+  id: string;
+  reloadTimestamp: number;
+  status: string;
+  response?: string | null;
+}
+
+export interface HaproxyConfiguration {
+  raw: string;
+  global: Record<string, unknown> | null;
+  defaults: Record<string, unknown>[];
+  frontends: Record<string, unknown>[];
+  backends: Record<string, unknown>[];
+  reloads: HaproxyReload[];
+}
+
+export function getHaproxyConfiguration(
+  id: number,
+): Promise<HaproxyConfiguration> {
+  return apiFetch<HaproxyConfiguration>(
+    `/api/haproxy/instances/${id}/configuration`,
+  );
 }
 
 export interface HaproxyLiveSeries {
