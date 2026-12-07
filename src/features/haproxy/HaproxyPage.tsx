@@ -1558,6 +1558,11 @@ export function HaproxyPage() {
               <div className="overflow-x-auto">
                 {tab === "routes" ? (
                   <>
+                    {message && (
+                      <p className="px-2 pt-2 text-xs text-slate-600">
+                        {message}
+                      </p>
+                    )}
                     {sharedFrontend && (
                       <p className="px-2 pt-2 text-xs text-slate-500">
                         {t("haproxy.frontend")}:{" "}
