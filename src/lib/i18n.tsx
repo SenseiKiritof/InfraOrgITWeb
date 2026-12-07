@@ -824,6 +824,15 @@ const it = {
   "haproxy.configBackendMode": "Modalità backend",
   "haproxy.configBind": "Bind",
   "haproxy.configBindHint": "Esempi: :443, 0.0.0.0:443, [::]:443.",
+  "haproxy.configSsl": "SSL",
+  "haproxy.configCertificate": "Certificato",
+  "haproxy.configAlpn": "ALPN",
+  "haproxy.configNoCertificates": "Nessun certificato disponibile.",
+  "haproxy.configSslCertificateRequired":
+    "Seleziona un certificato per il bind SSL.",
+  "haproxy.configBindInUse": "Il bind è già usato da un altro frontend.",
+  "haproxy.configServerNotInInventory":
+    "Nessun deploy in inventario per {address}:{port}.",
   "haproxy.configServerName": "Nome server",
   "haproxy.configServerAddress": "Indirizzo server",
   "haproxy.configServerPort": "Porta server",
@@ -2324,6 +2333,15 @@ const en: Record<TranslationKey, string> = {
   "haproxy.configBackendMode": "Backend mode",
   "haproxy.configBind": "Bind",
   "haproxy.configBindHint": "Examples: :443, 0.0.0.0:443, [::]:443.",
+  "haproxy.configSsl": "SSL",
+  "haproxy.configCertificate": "Certificate",
+  "haproxy.configAlpn": "ALPN",
+  "haproxy.configNoCertificates": "No certificate available.",
+  "haproxy.configSslCertificateRequired":
+    "Select a certificate for the SSL bind.",
+  "haproxy.configBindInUse": "The bind is already used by another frontend.",
+  "haproxy.configServerNotInInventory":
+    "No deployment in inventory for {address}:{port}.",
   "haproxy.configServerName": "Server name",
   "haproxy.configServerAddress": "Server address",
   "haproxy.configServerPort": "Server port",

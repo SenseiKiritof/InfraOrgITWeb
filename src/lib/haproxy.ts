@@ -468,6 +468,25 @@ export interface HaproxyConfigInput {
   serverPort: number | null;
   host: string | null;
   path: string | null;
+  bindSsl?: boolean;
+  sslCertificate?: string | null;
+  alpn?: string | null;
+}
+
+export interface HaproxyDeployment {
+  serverId: number;
+  serverName: string;
+  serverAddress: string;
+  hostPort: number | null;
+  applicationName: string | null;
+}
+
+export function getHaproxyDeployments(
+  id: number,
+): Promise<HaproxyDeployment[]> {
+  return apiFetch<HaproxyDeployment[]>(
+    `/api/haproxy/instances/${id}/deployments`,
+  );
 }
 
 export interface HaproxyConfigResult {
