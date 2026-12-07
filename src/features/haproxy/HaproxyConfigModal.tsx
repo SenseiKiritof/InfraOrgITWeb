@@ -5,6 +5,7 @@ import {
   type HaproxyConfigResult,
   type HaproxyInstance,
   type HaproxyRoute,
+  updateHaproxyRoute,
 } from "../../lib/haproxy";
 import { type TranslationKey, useI18n } from "../../lib/i18n";
 
@@ -27,26 +28,35 @@ function distinct(values: string[]) {
 export function HaproxyConfigModal({
   instance,
   routes,
+  route,
   csrf,
   onClose,
   onApplied,
 }: {
   instance: HaproxyInstance;
   routes: HaproxyRoute[];
+  route?: HaproxyRoute | null;
   csrf: string;
   onClose: () => void;
   onApplied: () => void;
 }) {
   const { t } = useI18n();
-  const frontends = distinct(routes.map((route) => route.frontend));
-  const backends = distinct(routes.map((route) => route.backend));
+  const isEdit = Boolean(route);
+  const frontends = distinct(routes.map((item) => item.frontend));
+  const backends = distinct(routes.map((item) => item.backend));
   const frontendModeOf = (name: string) =>
-    routes.find((route) => route.frontend === name)?.mode ?? "http";
+    routes.find((item) => item.frontend === name)?.mode ?? "http";
   const backendModeOf = (name: string) =>
-    routes.find((route) => route.backend === name)?.mode ?? "http";
+    routes.find((item) => item.backend === name)?.mode ?? "http";
 
-  const [frontendPick, setFrontendPick] = useState(frontends[0] ?? NEW);
-  const [backendPick, setBackendPick] = useState(backends[0] ?? NEW);
+  const [frontendPick, setFrontendPick] = useState(
+    route ? route.frontend : (frontends[0] ?? NEW),
+  );
+  const [backendPick, setBackendPick] = useState(
+    route ? route.backend : (backends[0] ?? NEW),
+  );
+  const [createNewFrontend, setCreateNewFrontend] = useState(false);
+  const [createNewBackend, setCreateNewBackend] = useState(false);
   const [frontendName, setFrontendName] = useState("");
   const [frontendMode, setFrontendMode] = useState<"http" | "tcp">("http");
   const [bind, setBind] = useState(":443");
@@ -55,14 +65,26 @@ export function HaproxyConfigModal({
   const [serverName, setServerName] = useState("");
   const [serverAddress, setServerAddress] = useState("");
   const [serverPort, setServerPort] = useState("8080");
-  const [host, setHost] = useState("");
-  const [path, setPath] = useState("/");
+  const [host, setHost] = useState(route ? route.host : "");
+  const [path, setPath] = useState(route ? route.path : "/");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<HaproxyConfigResult | null>(null);
 
-  const newFrontend = frontendPick === NEW;
-  const newBackend = backendPick === NEW;
+  const newFrontend = isEdit
+    ? false
+    : frontends.length >= 2
+      ? frontendPick === NEW
+      : frontends.length === 1
+        ? createNewFrontend
+        : true;
+  const newBackend = isEdit
+    ? false
+    : backends.length >= 2
+      ? backendPick === NEW
+      : backends.length === 1
+        ? createNewBackend
+        : true;
   const hostSlug = slug(host);
   const suggestedFrontend = hostSlug ? `fe_${hostSlug}` : "";
   const suggestedBackend = hostSlug ? `be_${hostSlug}` : "";
@@ -74,6 +96,12 @@ export function HaproxyConfigModal({
     : backendPick;
 
   const validate = (): TranslationKey | null => {
+    if (isEdit) {
+      if (!host.trim()) return "haproxy.configHostRequired";
+      if (!path.trim().startsWith("/")) return "haproxy.configPathInvalid";
+      if (!backendPick) return "haproxy.configInvalidName";
+      return null;
+    }
     if (!frontendNameValue) return "haproxy.configInvalidName";
     if (!backendNameValue) return "haproxy.configInvalidName";
     if (newFrontend && !bind.trim()) return "haproxy.configBindRequired";
@@ -96,23 +124,38 @@ export function HaproxyConfigModal({
       setError(t(failure));
       return;
     }
-    const input: HaproxyConfigInput = {
-      frontendName: frontendNameValue,
-      newFrontend,
-      frontendMode: newFrontend ? frontendMode : null,
-      bind: newFrontend ? bind.trim() : null,
-      backendName: backendNameValue,
-      newBackend,
-      backendMode: newBackend ? backendMode : null,
-      serverName: newBackend ? serverName.trim() || null : null,
-      serverAddress: newBackend ? serverAddress.trim() : null,
-      serverPort: newBackend ? Number(serverPort) : null,
-      host: host.trim() || null,
-      path: host.trim() ? path.trim() || null : null,
-    };
     setBusy(true);
     setError(null);
     try {
+      if (isEdit && route) {
+        const applied = await updateHaproxyRoute(
+          instance.id,
+          route.id,
+          {
+            host: host.trim(),
+            path: path.trim() || "/",
+            backendName: backendPick,
+          },
+          csrf,
+        );
+        setResult(applied);
+        onApplied();
+        return;
+      }
+      const input: HaproxyConfigInput = {
+        frontendName: frontendNameValue,
+        newFrontend,
+        frontendMode: newFrontend ? frontendMode : null,
+        bind: newFrontend ? bind.trim() : null,
+        backendName: backendNameValue,
+        newBackend,
+        backendMode: newBackend ? backendMode : null,
+        serverName: newBackend ? serverName.trim() || null : null,
+        serverAddress: newBackend ? serverAddress.trim() : null,
+        serverPort: newBackend ? Number(serverPort) : null,
+        host: host.trim() || null,
+        path: host.trim() ? path.trim() || null : null,
+      };
       const applied = await applyHaproxyConfig(instance.id, input, csrf);
       setResult(applied);
       onApplied();
@@ -133,13 +176,15 @@ export function HaproxyConfigModal({
       <section
         role="dialog"
         aria-modal="true"
-        aria-label={t("haproxy.configTitle")}
+        aria-label={t(
+          isEdit ? "haproxy.configEditTitle" : "haproxy.configTitle",
+        )}
         className="flex max-h-[calc(100vh-2rem)] w-full max-w-2xl flex-col overflow-hidden rounded-lg bg-white shadow-xl"
       >
         <div className="flex shrink-0 items-start justify-between gap-4 border-b border-slate-200 px-5 py-4">
           <div>
             <h2 className="text-sm font-semibold uppercase tracking-wide text-slate-500">
-              {t("haproxy.configTitle")}
+              {t(isEdit ? "haproxy.configEditTitle" : "haproxy.configTitle")}
             </h2>
             <p className="mt-1 text-xs text-slate-600">
               {instance.name} · {instance.environmentLabel}
@@ -179,155 +224,261 @@ export function HaproxyConfigModal({
           ) : (
             <>
               <p className="text-xs text-slate-500">
-                {t("haproxy.configHint")}
+                {t(isEdit ? "haproxy.configEditHint" : "haproxy.configHint")}
               </p>
 
               <div className="space-y-2 rounded-md border border-slate-200 bg-slate-50 p-3">
-                <label className="flex flex-col gap-1 text-xs text-slate-500">
-                  {t("haproxy.configFrontend")}
-                  <select
-                    value={frontendPick}
-                    onChange={(event) => setFrontendPick(event.target.value)}
-                    className={fieldClass}
-                  >
-                    {frontends.map((name) => (
-                      <option key={name} value={name}>
-                        {name}
-                      </option>
-                    ))}
-                    <option value={NEW}>
-                      {t("haproxy.configNewFrontend")}
-                    </option>
-                  </select>
-                </label>
-                {frontends.length === 0 && (
-                  <p className="text-xs text-slate-500">
-                    {t("haproxy.configNoFrontends")}
-                  </p>
-                )}
-                {newFrontend ? (
+                {isEdit ? (
                   <>
-                    <label className="flex flex-col gap-1 text-xs text-slate-500">
-                      {t("haproxy.configFrontendName")}
-                      <input
-                        value={frontendName}
-                        placeholder={suggestedFrontend}
-                        onChange={(event) =>
-                          setFrontendName(event.target.value)
-                        }
-                        className={fieldClass}
-                      />
-                    </label>
-                    <label className="flex flex-col gap-1 text-xs text-slate-500">
-                      {t("haproxy.configFrontendMode")}
-                      <select
-                        value={frontendMode}
-                        onChange={(event) =>
-                          setFrontendMode(event.target.value as "http" | "tcp")
-                        }
-                        className={fieldClass}
-                      >
-                        <option value="http">HTTP</option>
-                        <option value="tcp">TCP</option>
-                      </select>
-                    </label>
-                    <label className="flex flex-col gap-1 text-xs text-slate-500">
-                      {t("haproxy.configBind")}
-                      <input
-                        value={bind}
-                        onChange={(event) => setBind(event.target.value)}
-                        className={fieldClass}
-                      />
-                    </label>
-                    <p className="text-[11px] text-slate-400">
-                      {t("haproxy.configBindHint")}
+                    <p className="text-xs text-slate-500">
+                      {t("haproxy.configFrontend")}
+                    </p>
+                    <p className="text-xs text-slate-600">
+                      {route?.frontend} ·{" "}
+                      {(route
+                        ? frontendModeOf(route.frontend)
+                        : "http"
+                      ).toUpperCase()}
                     </p>
                   </>
                 ) : (
-                  <p className="text-xs text-slate-600">
-                    {frontendPick} ·{" "}
-                    {frontendModeOf(frontendPick).toUpperCase()}
-                  </p>
+                  <>
+                    {frontends.length >= 2 ? (
+                      <label className="flex flex-col gap-1 text-xs text-slate-500">
+                        {t("haproxy.configFrontend")}
+                        <select
+                          value={frontendPick}
+                          onChange={(event) =>
+                            setFrontendPick(event.target.value)
+                          }
+                          className={fieldClass}
+                        >
+                          {frontends.map((name) => (
+                            <option key={name} value={name}>
+                              {name}
+                            </option>
+                          ))}
+                          <option value={NEW}>
+                            {t("haproxy.configNewFrontend")}
+                          </option>
+                        </select>
+                      </label>
+                    ) : frontends.length === 1 ? (
+                      <div className="flex items-center justify-between gap-2">
+                        <p className="text-xs text-slate-600">
+                          {frontends[0]} ·{" "}
+                          {frontendModeOf(frontends[0]).toUpperCase()}
+                        </p>
+                        <label className="flex items-center gap-1 text-xs text-slate-500">
+                          <input
+                            type="checkbox"
+                            checked={createNewFrontend}
+                            onChange={(event) =>
+                              setCreateNewFrontend(event.target.checked)
+                            }
+                          />
+                          {t("haproxy.configCreateNewFrontend")}
+                        </label>
+                      </div>
+                    ) : (
+                      <p className="text-xs text-slate-500">
+                        {t("haproxy.configNoFrontends")}
+                      </p>
+                    )}
+                    {newFrontend && (
+                      <>
+                        <label className="flex flex-col gap-1 text-xs text-slate-500">
+                          {t("haproxy.configFrontendName")}
+                          <input
+                            value={frontendName}
+                            placeholder={suggestedFrontend}
+                            onChange={(event) =>
+                              setFrontendName(event.target.value)
+                            }
+                            className={fieldClass}
+                          />
+                        </label>
+                        <label className="flex flex-col gap-1 text-xs text-slate-500">
+                          {t("haproxy.configFrontendMode")}
+                          <select
+                            value={frontendMode}
+                            onChange={(event) =>
+                              setFrontendMode(
+                                event.target.value as "http" | "tcp",
+                              )
+                            }
+                            className={fieldClass}
+                          >
+                            <option value="http">HTTP</option>
+                            <option value="tcp">TCP</option>
+                          </select>
+                        </label>
+                        <label className="flex flex-col gap-1 text-xs text-slate-500">
+                          {t("haproxy.configBind")}
+                          <input
+                            value={bind}
+                            onChange={(event) => setBind(event.target.value)}
+                            className={fieldClass}
+                          />
+                        </label>
+                        <p className="text-[11px] text-slate-400">
+                          {t("haproxy.configBindHint")}
+                        </p>
+                      </>
+                    )}
+                    {!newFrontend && frontends.length >= 2 && (
+                      <p className="text-xs text-slate-600">
+                        {frontendPick} ·{" "}
+                        {frontendModeOf(frontendPick).toUpperCase()}
+                      </p>
+                    )}
+                  </>
                 )}
               </div>
 
               <div className="space-y-2 rounded-md border border-slate-200 bg-slate-50 p-3">
-                <label className="flex flex-col gap-1 text-xs text-slate-500">
-                  {t("haproxy.configBackend")}
-                  <select
-                    value={backendPick}
-                    onChange={(event) => setBackendPick(event.target.value)}
-                    className={fieldClass}
-                  >
-                    {backends.map((name) => (
-                      <option key={name} value={name}>
-                        {name}
-                      </option>
-                    ))}
-                    <option value={NEW}>{t("haproxy.configNewBackend")}</option>
-                  </select>
-                </label>
-                {backends.length === 0 && (
-                  <p className="text-xs text-slate-500">
-                    {t("haproxy.configNoBackends")}
-                  </p>
-                )}
-                {newBackend ? (
-                  <>
+                {isEdit ? (
+                  backends.length >= 2 ? (
                     <label className="flex flex-col gap-1 text-xs text-slate-500">
-                      {t("haproxy.configBackendName")}
-                      <input
-                        value={backendName}
-                        placeholder={suggestedBackend}
-                        onChange={(event) => setBackendName(event.target.value)}
-                        className={fieldClass}
-                      />
-                    </label>
-                    <label className="flex flex-col gap-1 text-xs text-slate-500">
-                      {t("haproxy.configBackendMode")}
+                      {t("haproxy.configBackend")}
                       <select
-                        value={backendMode}
-                        onChange={(event) =>
-                          setBackendMode(event.target.value as "http" | "tcp")
-                        }
+                        value={backendPick}
+                        onChange={(event) => setBackendPick(event.target.value)}
                         className={fieldClass}
                       >
-                        <option value="http">HTTP</option>
-                        <option value="tcp">TCP</option>
+                        {backends.map((name) => (
+                          <option key={name} value={name}>
+                            {name}
+                          </option>
+                        ))}
                       </select>
                     </label>
-                    <label className="flex flex-col gap-1 text-xs text-slate-500">
-                      {t("haproxy.configServerName")}
-                      <input
-                        value={serverName}
-                        onChange={(event) => setServerName(event.target.value)}
-                        className={fieldClass}
-                      />
-                    </label>
-                    <label className="flex flex-col gap-1 text-xs text-slate-500">
-                      {t("haproxy.configServerAddress")}
-                      <input
-                        value={serverAddress}
-                        onChange={(event) =>
-                          setServerAddress(event.target.value)
-                        }
-                        className={fieldClass}
-                      />
-                    </label>
-                    <label className="flex flex-col gap-1 text-xs text-slate-500">
-                      {t("haproxy.configServerPort")}
-                      <input
-                        type="number"
-                        value={serverPort}
-                        onChange={(event) => setServerPort(event.target.value)}
-                        className={fieldClass}
-                      />
-                    </label>
-                  </>
+                  ) : (
+                    <>
+                      <p className="text-xs text-slate-500">
+                        {t("haproxy.configBackend")}
+                      </p>
+                      <p className="text-xs text-slate-600">
+                        {route?.backend} ·{" "}
+                        {(route
+                          ? backendModeOf(route.backend)
+                          : "http"
+                        ).toUpperCase()}
+                      </p>
+                    </>
+                  )
                 ) : (
-                  <p className="text-xs text-slate-600">
-                    {backendPick} · {backendModeOf(backendPick).toUpperCase()}
-                  </p>
+                  <>
+                    {backends.length >= 2 ? (
+                      <label className="flex flex-col gap-1 text-xs text-slate-500">
+                        {t("haproxy.configBackend")}
+                        <select
+                          value={backendPick}
+                          onChange={(event) =>
+                            setBackendPick(event.target.value)
+                          }
+                          className={fieldClass}
+                        >
+                          {backends.map((name) => (
+                            <option key={name} value={name}>
+                              {name}
+                            </option>
+                          ))}
+                          <option value={NEW}>
+                            {t("haproxy.configNewBackend")}
+                          </option>
+                        </select>
+                      </label>
+                    ) : backends.length === 1 ? (
+                      <div className="flex items-center justify-between gap-2">
+                        <p className="text-xs text-slate-600">
+                          {backends[0]} ·{" "}
+                          {backendModeOf(backends[0]).toUpperCase()}
+                        </p>
+                        <label className="flex items-center gap-1 text-xs text-slate-500">
+                          <input
+                            type="checkbox"
+                            checked={createNewBackend}
+                            onChange={(event) =>
+                              setCreateNewBackend(event.target.checked)
+                            }
+                          />
+                          {t("haproxy.configCreateNewBackend")}
+                        </label>
+                      </div>
+                    ) : (
+                      <p className="text-xs text-slate-500">
+                        {t("haproxy.configNoBackends")}
+                      </p>
+                    )}
+                    {newBackend && (
+                      <>
+                        <label className="flex flex-col gap-1 text-xs text-slate-500">
+                          {t("haproxy.configBackendName")}
+                          <input
+                            value={backendName}
+                            placeholder={suggestedBackend}
+                            onChange={(event) =>
+                              setBackendName(event.target.value)
+                            }
+                            className={fieldClass}
+                          />
+                        </label>
+                        <label className="flex flex-col gap-1 text-xs text-slate-500">
+                          {t("haproxy.configBackendMode")}
+                          <select
+                            value={backendMode}
+                            onChange={(event) =>
+                              setBackendMode(
+                                event.target.value as "http" | "tcp",
+                              )
+                            }
+                            className={fieldClass}
+                          >
+                            <option value="http">HTTP</option>
+                            <option value="tcp">TCP</option>
+                          </select>
+                        </label>
+                        <label className="flex flex-col gap-1 text-xs text-slate-500">
+                          {t("haproxy.configServerName")}
+                          <input
+                            value={serverName}
+                            onChange={(event) =>
+                              setServerName(event.target.value)
+                            }
+                            className={fieldClass}
+                          />
+                        </label>
+                        <label className="flex flex-col gap-1 text-xs text-slate-500">
+                          {t("haproxy.configServerAddress")}
+                          <input
+                            value={serverAddress}
+                            onChange={(event) =>
+                              setServerAddress(event.target.value)
+                            }
+                            className={fieldClass}
+                          />
+                        </label>
+                        <label className="flex flex-col gap-1 text-xs text-slate-500">
+                          {t("haproxy.configServerPort")}
+                          <input
+                            type="number"
+                            value={serverPort}
+                            onChange={(event) =>
+                              setServerPort(event.target.value)
+                            }
+                            className={fieldClass}
+                          />
+                        </label>
+                      </>
+                    )}
+                    {!newBackend && backends.length >= 2 && (
+                      <p className="text-xs text-slate-600">
+                        {backendPick} ·{" "}
+                        {backendModeOf(backendPick).toUpperCase()}
+                      </p>
+                    )}
+                  </>
                 )}
               </div>
 
@@ -376,7 +527,7 @@ export function HaproxyConfigModal({
                 >
                   {busy
                     ? t("haproxy.configApplying")
-                    : t("haproxy.configApply")}
+                    : t(isEdit ? "common.save" : "haproxy.configApply")}
                 </button>
               </div>
             </>
