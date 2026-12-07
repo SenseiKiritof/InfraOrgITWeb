@@ -74,6 +74,30 @@ describe("apiFetch", () => {
     expect(headers.get("X-CSRF-Token")).toBe("fresh");
   });
 
+  it("keeps the original problem message on a 502", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(
+        async () =>
+          new Response(
+            JSON.stringify({
+              code: "haproxy_config_failed",
+              message: "Data Plane API HTTP 400: config validation error",
+            }),
+            { status: 502, headers: { "Content-Type": "application/json" } },
+          ),
+      ),
+    );
+
+    await expect(
+      apiFetch("/api/haproxy/instances/1/config"),
+    ).rejects.toMatchObject({
+      status: 502,
+      code: "haproxy_config_failed",
+      message: "Data Plane API HTTP 400: config validation error",
+    });
+  });
+
   it("retries once with a fresh CSRF token", async () => {
     const fetchMock = vi
       .fn()
