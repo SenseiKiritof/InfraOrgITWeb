@@ -764,6 +764,10 @@ const it = {
   "haproxy.certificateDeleted": "Certificato eliminato.",
   "haproxy.certificateFailed": "Operazione sul certificato non riuscita.",
   "haproxy.certificateDeleteConfirm": 'Eliminare il certificato "{name}"?',
+  "haproxy.routeDeleteConfirm":
+    "Eliminare la rotta {host}{path}? La configurazione HAProxy verrà aggiornata.",
+  "haproxy.routeDeleteOk": "Rotta eliminata.",
+  "haproxy.routeDeleteFailed": "Eliminazione della rotta non riuscita.",
   "haproxy.cluster": "Cluster",
   "haproxy.noCluster": "Nessun cluster",
   "haproxy.clusterNamePrompt": "Nome del nuovo cluster",
@@ -2233,6 +2237,10 @@ const en: Record<TranslationKey, string> = {
   "haproxy.certificateDeleted": "Certificate deleted.",
   "haproxy.certificateFailed": "Certificate operation failed.",
   "haproxy.certificateDeleteConfirm": 'Delete certificate "{name}"?',
+  "haproxy.routeDeleteConfirm":
+    "Delete route {host}{path}? The HAProxy configuration will be updated.",
+  "haproxy.routeDeleteOk": "Route deleted.",
+  "haproxy.routeDeleteFailed": "Route deletion failed.",
   "haproxy.cluster": "Cluster",
   "haproxy.noCluster": "No cluster",
   "haproxy.clusterNamePrompt": "New cluster name",

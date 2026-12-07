@@ -150,6 +150,8 @@ describe("HaproxyConfigModal", () => {
   it("defaults to existing entries and requires the host", async () => {
     const onApplied = renderModal([existingRoute]);
 
+    fireEvent.click(screen.getByLabelText("Create a new backend"));
+
     fireEvent.click(screen.getByRole("button", { name: "Apply" }));
     expect(
       screen.getByText("Host is required for an existing frontend."),
@@ -254,5 +256,41 @@ describe("HaproxyConfigModal", () => {
       backendName: "be_other",
     });
     expect(onApplied).toHaveBeenCalled();
+  });
+
+  it("resets the create form after editing", () => {
+    const { unmount } = render(
+      <LanguageProvider initialLanguage="en">
+        <HaproxyConfigModal
+          instance={instance}
+          routes={[existingRoute]}
+          route={existingRoute}
+          csrf="csrf"
+          onClose={() => {}}
+          onApplied={() => {}}
+        />
+      </LanguageProvider>,
+    );
+    expect(screen.getByText("Edit route")).toBeTruthy();
+    unmount();
+
+    render(
+      <LanguageProvider initialLanguage="en">
+        <HaproxyConfigModal
+          instance={instance}
+          routes={[existingRoute]}
+          route={null}
+          csrf="csrf"
+          onClose={() => {}}
+          onApplied={() => {}}
+        />
+      </LanguageProvider>,
+    );
+
+    expect(screen.getByText("New route / backend")).toBeTruthy();
+    expect((screen.getByLabelText("Host") as HTMLInputElement).value).toBe("");
+    expect((screen.getByLabelText("Path") as HTMLInputElement).value).toBe("/");
+    expect(screen.getByLabelText("Backend name")).toBeTruthy();
+    expect(screen.queryByDisplayValue("app.example.com")).toBeNull();
   });
 });
