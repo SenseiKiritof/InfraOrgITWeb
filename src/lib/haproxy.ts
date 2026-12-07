@@ -603,6 +603,93 @@ export function deleteHaproxyBind(
   );
 }
 
+export interface HaproxyBackendUpdateInput {
+  mode: "http" | "tcp";
+}
+
+export interface HaproxyServerInput {
+  name: string;
+  address: string;
+  port: number;
+  checkEnabled: boolean;
+  weight: number | null;
+  backup: boolean;
+}
+
+export interface HaproxyHealthCheckInput {
+  type: "http" | "tcp" | "none";
+  method?: string | null;
+  uri?: string | null;
+  host?: string | null;
+  expectedStatus?: string | null;
+}
+
+export function updateHaproxyBackend(
+  instanceId: number,
+  backend: string,
+  input: HaproxyBackendUpdateInput,
+  csrf: string,
+): Promise<HaproxyConfigResult> {
+  return apiFetch<HaproxyConfigResult>(
+    `/api/haproxy/instances/${instanceId}/backends/${encodeURIComponent(backend)}`,
+    { method: "PUT", body: JSON.stringify(input) },
+    csrf,
+  );
+}
+
+export function createHaproxyServer(
+  instanceId: number,
+  backend: string,
+  input: HaproxyServerInput,
+  csrf: string,
+): Promise<HaproxyConfigResult> {
+  return apiFetch<HaproxyConfigResult>(
+    `/api/haproxy/instances/${instanceId}/backends/${encodeURIComponent(backend)}/servers`,
+    { method: "POST", body: JSON.stringify(input) },
+    csrf,
+  );
+}
+
+export function updateHaproxyServer(
+  instanceId: number,
+  backend: string,
+  serverName: string,
+  input: HaproxyServerInput,
+  csrf: string,
+): Promise<HaproxyConfigResult> {
+  return apiFetch<HaproxyConfigResult>(
+    `/api/haproxy/instances/${instanceId}/backends/${encodeURIComponent(backend)}/servers/${encodeURIComponent(serverName)}`,
+    { method: "PUT", body: JSON.stringify(input) },
+    csrf,
+  );
+}
+
+export function deleteHaproxyServer(
+  instanceId: number,
+  backend: string,
+  serverName: string,
+  csrf: string,
+): Promise<HaproxyConfigResult> {
+  return apiFetch<HaproxyConfigResult>(
+    `/api/haproxy/instances/${instanceId}/backends/${encodeURIComponent(backend)}/servers/${encodeURIComponent(serverName)}`,
+    { method: "DELETE" },
+    csrf,
+  );
+}
+
+export function updateHaproxyHealthCheck(
+  instanceId: number,
+  backend: string,
+  input: HaproxyHealthCheckInput,
+  csrf: string,
+): Promise<HaproxyConfigResult> {
+  return apiFetch<HaproxyConfigResult>(
+    `/api/haproxy/instances/${instanceId}/backends/${encodeURIComponent(backend)}/health-check`,
+    { method: "PUT", body: JSON.stringify(input) },
+    csrf,
+  );
+}
+
 export function refreshHaproxyInstance(
   id: number,
   csrfToken: string,
