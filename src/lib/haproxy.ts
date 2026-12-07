@@ -537,6 +537,72 @@ export function deleteHaproxyRoute(
   );
 }
 
+export interface HaproxyBindInput {
+  address: string | null;
+  port: number;
+  ssl: boolean;
+  sslCertificate: string | null;
+  alpn: string | null;
+}
+
+export interface HaproxyFrontendUpdateInput {
+  mode: "http" | "tcp";
+  defaultBackend: string | null;
+}
+
+export function updateHaproxyFrontend(
+  instanceId: number,
+  frontend: string,
+  input: HaproxyFrontendUpdateInput,
+  csrf: string,
+): Promise<HaproxyConfigResult> {
+  return apiFetch<HaproxyConfigResult>(
+    `/api/haproxy/instances/${instanceId}/frontends/${encodeURIComponent(frontend)}`,
+    { method: "PUT", body: JSON.stringify(input) },
+    csrf,
+  );
+}
+
+export function createHaproxyBind(
+  instanceId: number,
+  frontend: string,
+  input: HaproxyBindInput,
+  csrf: string,
+): Promise<HaproxyConfigResult> {
+  return apiFetch<HaproxyConfigResult>(
+    `/api/haproxy/instances/${instanceId}/frontends/${encodeURIComponent(frontend)}/binds`,
+    { method: "POST", body: JSON.stringify(input) },
+    csrf,
+  );
+}
+
+export function updateHaproxyBind(
+  instanceId: number,
+  frontend: string,
+  bindName: string,
+  input: HaproxyBindInput,
+  csrf: string,
+): Promise<HaproxyConfigResult> {
+  return apiFetch<HaproxyConfigResult>(
+    `/api/haproxy/instances/${instanceId}/frontends/${encodeURIComponent(frontend)}/binds/${encodeURIComponent(bindName)}`,
+    { method: "PUT", body: JSON.stringify(input) },
+    csrf,
+  );
+}
+
+export function deleteHaproxyBind(
+  instanceId: number,
+  frontend: string,
+  bindName: string,
+  csrf: string,
+): Promise<HaproxyConfigResult> {
+  return apiFetch<HaproxyConfigResult>(
+    `/api/haproxy/instances/${instanceId}/frontends/${encodeURIComponent(frontend)}/binds/${encodeURIComponent(bindName)}`,
+    { method: "DELETE" },
+    csrf,
+  );
+}
+
 export function refreshHaproxyInstance(
   id: number,
   csrfToken: string,

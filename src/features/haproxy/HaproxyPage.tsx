@@ -224,7 +224,9 @@ export function HaproxyPage() {
   const certificates = useQuery({
     queryKey: ["haproxy", "certificates", selected?.id],
     queryFn: () => getHaproxyCertificates(selected?.id ?? 0),
-    enabled: selected !== undefined && (tab === "certificates" || configOpen),
+    enabled:
+      selected !== undefined &&
+      (tab === "certificates" || tab === "config" || configOpen),
   });
   const certificateOverview = useQuery({
     queryKey: ["certificates", "overview"],
@@ -1493,10 +1495,15 @@ export function HaproxyPage() {
             </div>
           ) : tab === "config" ? (
             <HaproxyConfigurationPanel
+              instanceId={selected.id}
               instanceName={selected.name}
               configuration={configuration.data ?? emptyConfiguration}
               loading={configuration.isLoading}
               error={configurationError}
+              canManage={canConfig}
+              certificates={certificates.data ?? []}
+              csrf={csrf}
+              onApplied={handleConfigApplied}
             />
           ) : (
             <div className="space-y-2">
