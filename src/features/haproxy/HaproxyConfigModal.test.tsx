@@ -1,4 +1,10 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { HaproxyInstance, HaproxyRoute } from "../../lib/haproxy";
 import { LanguageProvider } from "../../lib/i18n";
@@ -60,12 +66,24 @@ const existingRoute: HaproxyRoute = {
   hostPort: null,
 };
 
-function renderModal(routes: HaproxyRoute[], onApplied = vi.fn()) {
+const secondRoute: HaproxyRoute = {
+  ...existingRoute,
+  id: 2,
+  backend: "be_other",
+  host: "other.example.com",
+};
+
+function renderModal(
+  routes: HaproxyRoute[],
+  onApplied = vi.fn(),
+  route: HaproxyRoute | null = null,
+) {
   render(
     <LanguageProvider initialLanguage="en">
       <HaproxyConfigModal
         instance={instance}
         routes={routes}
+        route={route}
         csrf="csrf"
         onClose={() => {}}
         onApplied={onApplied}
@@ -90,6 +108,7 @@ describe("HaproxyConfigModal", () => {
   });
 
   afterEach(() => {
+    cleanup();
     vi.unstubAllGlobals();
   });
 
@@ -180,5 +199,60 @@ describe("HaproxyConfigModal", () => {
       ),
     );
     expect(onApplied).not.toHaveBeenCalled();
+  });
+
+  it("hides single-value selects", () => {
+    renderModal([existingRoute]);
+
+    expect(screen.queryByLabelText("Frontend")).toBeNull();
+    expect(screen.queryByLabelText("Backend")).toBeNull();
+
+    const createFrontend = screen.getByLabelText(
+      "Create a new frontend",
+    ) as HTMLInputElement;
+    expect(createFrontend.checked).toBe(false);
+    expect(screen.queryByLabelText("Frontend name")).toBeNull();
+
+    fireEvent.click(createFrontend);
+    expect(screen.getByLabelText("Frontend name")).toBeTruthy();
+  });
+
+  it("edits an existing route", async () => {
+    const onApplied = renderModal(
+      [existingRoute, secondRoute],
+      vi.fn(),
+      existingRoute,
+    );
+
+    expect(screen.getByText("Edit route")).toBeTruthy();
+    expect(screen.queryByLabelText("Frontend")).toBeNull();
+    expect((screen.getByLabelText("Host") as HTMLInputElement).value).toBe(
+      "app.example.com",
+    );
+    expect((screen.getByLabelText("Path") as HTMLInputElement).value).toBe("/");
+
+    fireEvent.change(screen.getByLabelText("Host"), {
+      target: { value: "new.example.com" },
+    });
+    fireEvent.change(screen.getByLabelText("Path"), {
+      target: { value: "/api" },
+    });
+    fireEvent.change(screen.getByLabelText("Backend"), {
+      target: { value: "be_other" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+
+    await waitFor(() =>
+      expect(screen.getByText("Configuration applied")).toBeTruthy(),
+    );
+    const call = vi.mocked(fetch).mock.calls[0];
+    expect(String(call[0])).toBe("/api/haproxy/instances/5/routes/1");
+    expect(call[1]?.method).toBe("PUT");
+    expect(JSON.parse(String(call[1]?.body))).toEqual({
+      host: "new.example.com",
+      path: "/api",
+      backendName: "be_other",
+    });
+    expect(onApplied).toHaveBeenCalled();
   });
 });

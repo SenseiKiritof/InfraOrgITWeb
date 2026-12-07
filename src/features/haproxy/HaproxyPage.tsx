@@ -55,6 +55,7 @@ export function HaproxyPage() {
   const access = useServerAccess();
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [configOpen, setConfigOpen] = useState(false);
+  const [editRoute, setEditRoute] = useState<HaproxyRoute | null>(null);
   const [tab, setTab] = useState<
     "overview" | "routes" | "servers" | "certificates" | "protocol"
   >("overview");
@@ -1009,7 +1010,10 @@ export function HaproxyPage() {
             {canConfig && (
               <button
                 type="button"
-                onClick={() => setConfigOpen(true)}
+                onClick={() => {
+                  setEditRoute(null);
+                  setConfigOpen(true);
+                }}
                 className="ml-auto rounded-md border border-slate-300 px-3 py-1 text-xs font-medium"
               >
                 {t("haproxy.configTitle")}
@@ -1551,6 +1555,9 @@ export function HaproxyPage() {
                           <th className="px-2 py-1">
                             {t("haproxy.inventory")}
                           </th>
+                          {canConfig && (
+                            <th className="px-2 py-1">{t("common.actions")}</th>
+                          )}
                         </tr>
                         <tr>
                           <th className="px-2 pb-1">
@@ -1651,6 +1658,7 @@ export function HaproxyPage() {
                               className="w-full rounded border border-slate-200 px-1 py-0.5 text-[10px] font-normal"
                             />
                           </th>
+                          {canConfig && <th className="px-2 pb-1" />}
                         </tr>
                       </thead>
                       <tbody>
@@ -1699,12 +1707,34 @@ export function HaproxyPage() {
                                 <span className="text-slate-400">—</span>
                               )}
                             </td>
+                            {canConfig && (
+                              <td className="px-2 py-1">
+                                {!row.isDefault &&
+                                  row.mode === "http" &&
+                                  row.host !== "" &&
+                                  row.rawCondition === null && (
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        setEditRoute(row);
+                                        setConfigOpen(true);
+                                      }}
+                                      className="rounded border border-slate-300 px-2 py-0.5 text-xs"
+                                    >
+                                      {t("common.edit")}
+                                    </button>
+                                  )}
+                              </td>
+                            )}
                           </tr>
                         ))}
                         {routeRows.length === 0 && (
                           <tr>
                             <td
-                              colSpan={showFrontendColumn ? 6 : 5}
+                              colSpan={
+                                (showFrontendColumn ? 6 : 5) +
+                                (canConfig ? 1 : 0)
+                              }
                               className="px-2 py-4 text-center text-slate-500"
                             >
                               {t("haproxy.noRoutes")}
@@ -2149,8 +2179,12 @@ export function HaproxyPage() {
         <HaproxyConfigModal
           instance={selected}
           routes={routes.data ?? []}
+          route={editRoute}
           csrf={csrf}
-          onClose={() => setConfigOpen(false)}
+          onClose={() => {
+            setConfigOpen(false);
+            setEditRoute(null);
+          }}
           onApplied={handleConfigApplied}
         />
       )}

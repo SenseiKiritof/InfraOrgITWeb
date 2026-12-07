@@ -797,6 +797,11 @@ const it = {
   "haproxy.configTitle": "Nuova rotta / backend",
   "haproxy.configHint":
     "Crea un frontend e un backend e collegali con una rotta. La configurazione viene validata e applicata con reload di HAProxy.",
+  "haproxy.configEditTitle": "Modifica rotta",
+  "haproxy.configEditHint":
+    "Modifica host, percorso e backend della rotta. Il frontend resta quello attuale.",
+  "haproxy.configCreateNewFrontend": "Crea un nuovo frontend",
+  "haproxy.configCreateNewBackend": "Crea un nuovo backend",
   "haproxy.configFrontend": "Frontend",
   "haproxy.configNewFrontend": "Nuovo frontend",
   "haproxy.configBackend": "Backend",
@@ -2261,6 +2266,11 @@ const en: Record<TranslationKey, string> = {
   "haproxy.configTitle": "New route / backend",
   "haproxy.configHint":
     "Create a frontend and a backend and link them with a route. The configuration is validated and applied with a HAProxy reload.",
+  "haproxy.configEditTitle": "Edit route",
+  "haproxy.configEditHint":
+    "Change the route host, path and backend. The frontend stays unchanged.",
+  "haproxy.configCreateNewFrontend": "Create a new frontend",
+  "haproxy.configCreateNewBackend": "Create a new backend",
   "haproxy.configFrontend": "Frontend",
   "haproxy.configNewFrontend": "New frontend",
   "haproxy.configBackend": "Backend",

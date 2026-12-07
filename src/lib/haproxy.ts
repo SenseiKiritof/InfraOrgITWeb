@@ -459,6 +459,25 @@ export function applyHaproxyConfig(
   );
 }
 
+export interface HaproxyRouteUpdateInput {
+  host: string;
+  path: string;
+  backendName: string;
+}
+
+export function updateHaproxyRoute(
+  instanceId: number,
+  routeId: number,
+  input: HaproxyRouteUpdateInput,
+  csrf: string,
+): Promise<HaproxyConfigResult> {
+  return apiFetch<HaproxyConfigResult>(
+    `/api/haproxy/instances/${instanceId}/routes/${routeId}`,
+    { method: "PUT", body: JSON.stringify(input) },
+    csrf,
+  );
+}
+
 export function refreshHaproxyInstance(
   id: number,
   csrfToken: string,
