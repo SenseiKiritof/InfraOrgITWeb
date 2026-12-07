@@ -3,11 +3,13 @@ import {
   applyHaproxyConfig,
   type HaproxyConfigInput,
   type HaproxyConfigResult,
+  type HaproxyConfiguration,
   type HaproxyInstance,
   type HaproxyRoute,
   updateHaproxyRoute,
 } from "../../lib/haproxy";
 import { type TranslationKey, useI18n } from "../../lib/i18n";
+import { HaproxyDefaultRouteDetails } from "./HaproxyDefaultRouteDetails";
 
 const NEW = "__new__";
 
@@ -29,6 +31,9 @@ export function HaproxyConfigModal({
   instance,
   routes,
   route,
+  configuration,
+  configurationLoading = false,
+  configurationError = null,
   csrf,
   onClose,
   onApplied,
@@ -36,6 +41,9 @@ export function HaproxyConfigModal({
   instance: HaproxyInstance;
   routes: HaproxyRoute[];
   route?: HaproxyRoute | null;
+  configuration?: HaproxyConfiguration | null;
+  configurationLoading?: boolean;
+  configurationError?: string | null;
   csrf: string;
   onClose: () => void;
   onApplied: () => void;
@@ -496,6 +504,15 @@ export function HaproxyConfigModal({
                   </>
                 )}
               </div>
+
+              {isDefault && route && (
+                <HaproxyDefaultRouteDetails
+                  route={route}
+                  configuration={configuration ?? null}
+                  loading={configurationLoading}
+                  error={configurationError}
+                />
+              )}
 
               {!isDefault && (
                 <div className="space-y-2 rounded-md border border-slate-200 bg-slate-50 p-3">

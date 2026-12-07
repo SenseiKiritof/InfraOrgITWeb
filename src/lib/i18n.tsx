@@ -807,6 +807,11 @@ const it = {
   "haproxy.configDefaultTitle": "Modifica backend default",
   "haproxy.configDefaultHint":
     "La rotta default usa il backend di fallback del frontend. Puoi cambiare solo il backend.",
+  "haproxy.defaultDetails": "Dettagli rotta default",
+  "haproxy.httpRequestRules": "Regole http-request",
+  "haproxy.sslCertificate": "Certificato SSL",
+  "haproxy.alpn": "ALPN",
+  "haproxy.backup": "Backup",
   "haproxy.configCreateNewFrontend": "Crea un nuovo frontend",
   "haproxy.configCreateNewBackend": "Crea un nuovo backend",
   "haproxy.configFrontend": "Frontend",
@@ -2302,6 +2307,11 @@ const en: Record<TranslationKey, string> = {
   "haproxy.configDefaultTitle": "Edit default backend",
   "haproxy.configDefaultHint":
     "The default route uses the frontend fallback backend. Only the backend can be changed.",
+  "haproxy.defaultDetails": "Default route details",
+  "haproxy.httpRequestRules": "http-request rules",
+  "haproxy.sslCertificate": "SSL certificate",
+  "haproxy.alpn": "ALPN",
+  "haproxy.backup": "Backup",
   "haproxy.configCreateNewFrontend": "Create a new frontend",
   "haproxy.configCreateNewBackend": "Create a new backend",
   "haproxy.configFrontend": "Frontend",

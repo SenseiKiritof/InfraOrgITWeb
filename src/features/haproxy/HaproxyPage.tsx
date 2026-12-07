@@ -239,7 +239,9 @@ export function HaproxyPage() {
   const configuration = useQuery({
     queryKey: ["haproxy", "configuration", selected?.id],
     queryFn: () => getHaproxyConfiguration(selected?.id ?? 0),
-    enabled: selected !== undefined && tab === "config",
+    enabled:
+      selected !== undefined &&
+      (tab === "config" || Boolean(editRoute?.isDefault)),
   });
   const configurationError = configuration.error
     ? configuration.error instanceof Error
@@ -2292,6 +2294,9 @@ export function HaproxyPage() {
           instance={selected}
           routes={routes.data ?? []}
           route={editRoute}
+          configuration={configuration.data ?? null}
+          configurationLoading={configuration.isLoading}
+          configurationError={configurationError}
           csrf={csrf}
           onClose={() => {
             setConfigOpen(false);

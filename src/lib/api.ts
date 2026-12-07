@@ -44,10 +44,11 @@ async function problemFrom(response: Response): Promise<ApiError> {
     const body = (await response.json()) as {
       code?: string;
       detail?: string;
+      message?: string;
       title?: string;
     };
     code = body.code ?? code;
-    message = body.detail ?? body.title ?? message;
+    message = body.detail ?? body.message ?? body.title ?? message;
   } catch {
     // risposta non JSON: resta lo status
   }
