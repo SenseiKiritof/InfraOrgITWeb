@@ -1,12 +1,36 @@
+import { useState } from "react";
 import { formatDateTime } from "../../lib/format";
-import type { HaproxyConfiguration, HaproxyReload } from "../../lib/haproxy";
+import {
+  deleteHaproxyBind,
+  type HaproxyCertificate,
+  type HaproxyConfiguration,
+  type HaproxyReload,
+} from "../../lib/haproxy";
 import { type Language, useI18n } from "../../lib/i18n";
+import { HaproxyBindModal, type HaproxyBindValue } from "./HaproxyBindModal";
+import { HaproxyFrontendEditModal } from "./HaproxyFrontendEditModal";
 
 interface HaproxyConfigurationPanelProps {
+  instanceId: number;
   instanceName: string;
   configuration: HaproxyConfiguration;
   loading: boolean;
   error: string | null;
+  canManage: boolean;
+  certificates: HaproxyCertificate[];
+  csrf: string;
+  onApplied: () => void;
+}
+
+interface FrontendEditorState {
+  name: string;
+  mode: "http" | "tcp";
+  defaultBackend: string | null;
+}
+
+interface BindEditorState {
+  frontend: string;
+  bind?: HaproxyBindValue;
 }
 
 interface FlatRow {
@@ -27,6 +51,19 @@ function asArray(value: unknown): unknown[] {
 function text(value: unknown, fallback = "—"): string {
   if (value === null || value === undefined || value === "") return fallback;
   return String(value);
+}
+
+function bindValue(bind: Record<string, unknown>): HaproxyBindValue {
+  const port = typeof bind.port === "number" ? bind.port : Number(bind.port);
+  return {
+    name: text(bind.name, ""),
+    address: typeof bind.address === "string" ? bind.address : null,
+    port: Number.isFinite(port) ? port : 0,
+    ssl: bind.ssl === true,
+    sslCertificate:
+      typeof bind.ssl_certificate === "string" ? bind.ssl_certificate : null,
+    alpn: typeof bind.alpn === "string" ? bind.alpn : null,
+  };
 }
 
 function flatten(input: unknown, prefix = ""): FlatRow[] {
@@ -105,12 +142,43 @@ function KeyValueTable({ rows }: { rows: FlatRow[] }) {
 }
 
 export function HaproxyConfigurationPanel({
+  instanceId,
   instanceName,
   configuration,
   loading,
   error,
+  canManage,
+  certificates,
+  csrf,
+  onApplied,
 }: HaproxyConfigurationPanelProps) {
   const { t, language } = useI18n();
+  const [editFrontend, setEditFrontend] = useState<FrontendEditorState | null>(
+    null,
+  );
+  const [bindEditor, setBindEditor] = useState<BindEditorState | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState<string | null>(null);
+  const [bindError, setBindError] = useState<string | null>(null);
+
+  const removeBind = async (frontend: string, bindName: string) => {
+    if (!window.confirm(t("haproxy.bindDeleteConfirm", { name: bindName })))
+      return;
+    setBusy(true);
+    setMessage(null);
+    setBindError(null);
+    try {
+      await deleteHaproxyBind(instanceId, frontend, bindName, csrf);
+      setMessage(t("haproxy.bindDeleted"));
+      onApplied();
+    } catch (cause) {
+      setBindError(
+        cause instanceof Error ? cause.message : t("haproxy.deleteBindFailed"),
+      );
+    } finally {
+      setBusy(false);
+    }
+  };
 
   if (loading) {
     return <p className="text-xs text-slate-500">{t("common.loading")}</p>;
@@ -131,6 +199,9 @@ export function HaproxyConfigurationPanel({
     .slice(0, 5);
   const lastReload = reloads[0];
   const lastFailed = lastReload && lastReload.status !== "succeeded";
+  const backendNames = configuration.backends
+    .map((item) => asRecord(item).name)
+    .filter((name): name is string => typeof name === "string" && name !== "");
 
   return (
     <div className="space-y-4">
@@ -140,6 +211,20 @@ export function HaproxyConfigurationPanel({
           {t("haproxy.configurationHint")}
         </p>
       </div>
+
+      {message && (
+        <div className="rounded-md border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs text-emerald-800">
+          {message}
+        </div>
+      )}
+      {bindError && (
+        <div
+          role="alert"
+          className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-800"
+        >
+          {bindError}
+        </div>
+      )}
 
       <section className="space-y-2">
         <h4 className="text-xs font-semibold uppercase tracking-wide text-slate-500">
@@ -189,8 +274,15 @@ export function HaproxyConfigurationPanel({
         <h4 className="text-xs font-semibold uppercase tracking-wide text-slate-500">
           {t("haproxy.frontends")}
         </h4>
+        <p className="text-xs text-slate-500">{t("haproxy.rulesInRoutes")}</p>
         {configuration.frontends.map((item) => {
           const frontend = asRecord(item);
+          const frontendName = text(frontend.name);
+          const frontendMode = frontend.mode === "tcp" ? "tcp" : "http";
+          const defaultBackend =
+            typeof frontend.default_backend === "string"
+              ? frontend.default_backend
+              : null;
           const binds = Object.values(asRecord(frontend.binds)).map(asRecord);
           const acls = asArray(frontend.acl_list);
           const rules = [
@@ -200,7 +292,7 @@ export function HaproxyConfigurationPanel({
           ];
           return (
             <div
-              key={text(frontend.name)}
+              key={frontendName}
               className="space-y-2 rounded-md border border-slate-200 p-3"
             >
               <div className="flex flex-wrap items-center gap-2">
@@ -222,29 +314,85 @@ export function HaproxyConfigurationPanel({
                 <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] text-slate-700">
                   {t("haproxy.rules")}: {rules.length}
                 </span>
+                {canManage && (
+                  <span className="ml-auto flex items-center gap-1">
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() =>
+                        setEditFrontend({
+                          name: frontendName,
+                          mode: frontendMode,
+                          defaultBackend,
+                        })
+                      }
+                      className="rounded border border-slate-300 px-2 py-0.5 text-[10px] disabled:opacity-40"
+                    >
+                      {t("haproxy.editFrontend")}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => setBindEditor({ frontend: frontendName })}
+                      className="rounded border border-slate-300 px-2 py-0.5 text-[10px] disabled:opacity-40"
+                    >
+                      {t("haproxy.addBind")}
+                    </button>
+                  </span>
+                )}
               </div>
               <div className="space-y-1 text-xs">
                 {binds.map((bind) => (
-                  <p key={text(bind.name)}>
+                  <div
+                    key={text(bind.name)}
+                    className="flex flex-wrap items-center gap-2"
+                  >
                     <span className="font-mono">
                       {text(bind.address, "*")}:{text(bind.port)}
                     </span>
                     {bind.ssl === true && (
-                      <span className="ml-2 rounded bg-emerald-100 px-1.5 py-0.5 text-[10px] text-emerald-800">
+                      <span className="rounded bg-emerald-100 px-1.5 py-0.5 text-[10px] text-emerald-800">
                         ssl
                       </span>
                     )}
                     {bind.ssl_certificate ? (
-                      <span className="ml-2 font-mono text-[10px] text-slate-600">
+                      <span className="font-mono text-[10px] text-slate-600">
                         {String(bind.ssl_certificate)}
                       </span>
                     ) : null}
                     {bind.alpn ? (
-                      <span className="ml-2 rounded bg-sky-100 px-1.5 py-0.5 text-[10px] text-sky-800">
+                      <span className="rounded bg-sky-100 px-1.5 py-0.5 text-[10px] text-sky-800">
                         alpn {String(bind.alpn)}
                       </span>
                     ) : null}
-                  </p>
+                    {canManage && (
+                      <span className="ml-auto flex items-center gap-1">
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() =>
+                            setBindEditor({
+                              frontend: frontendName,
+                              bind: bindValue(bind),
+                            })
+                          }
+                          className="rounded border border-slate-300 px-2 py-0.5 text-[10px] disabled:opacity-40"
+                        >
+                          {t("haproxy.editBind")}
+                        </button>
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() =>
+                            void removeBind(frontendName, text(bind.name))
+                          }
+                          className="rounded border border-red-300 px-2 py-0.5 text-[10px] text-red-700 disabled:opacity-40"
+                        >
+                          {t("haproxy.deleteBind")}
+                        </button>
+                      </span>
+                    )}
+                  </div>
                 ))}
                 {binds.length === 0 && <p className="text-slate-500">—</p>}
               </div>
@@ -391,6 +539,36 @@ export function HaproxyConfigurationPanel({
           {configuration.raw}
         </pre>
       </section>
+
+      {editFrontend && (
+        <HaproxyFrontendEditModal
+          instanceId={instanceId}
+          frontend={editFrontend.name}
+          mode={editFrontend.mode}
+          defaultBackend={editFrontend.defaultBackend}
+          backends={backendNames}
+          csrf={csrf}
+          onClose={() => setEditFrontend(null)}
+          onApplied={() => {
+            onApplied();
+            setMessage(t("haproxy.frontendSaved"));
+          }}
+        />
+      )}
+      {bindEditor && (
+        <HaproxyBindModal
+          instanceId={instanceId}
+          frontend={bindEditor.frontend}
+          bind={bindEditor.bind}
+          certificates={certificates}
+          csrf={csrf}
+          onClose={() => setBindEditor(null)}
+          onApplied={() => {
+            onApplied();
+            setMessage(t("haproxy.bindSaved"));
+          }}
+        />
+      )}
     </div>
   );
 }
