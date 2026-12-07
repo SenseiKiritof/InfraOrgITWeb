@@ -19,6 +19,7 @@ import {
   deleteHaproxyRoute,
   getHaproxyCertificates,
   getHaproxyConfiguration,
+  getHaproxyDeployments,
   getHaproxyInstances,
   getHaproxyLive,
   getHaproxyMetrics,
@@ -223,7 +224,7 @@ export function HaproxyPage() {
   const certificates = useQuery({
     queryKey: ["haproxy", "certificates", selected?.id],
     queryFn: () => getHaproxyCertificates(selected?.id ?? 0),
-    enabled: selected !== undefined && tab === "certificates",
+    enabled: selected !== undefined && (tab === "certificates" || configOpen),
   });
   const certificateOverview = useQuery({
     queryKey: ["certificates", "overview"],
@@ -239,9 +240,12 @@ export function HaproxyPage() {
   const configuration = useQuery({
     queryKey: ["haproxy", "configuration", selected?.id],
     queryFn: () => getHaproxyConfiguration(selected?.id ?? 0),
-    enabled:
-      selected !== undefined &&
-      (tab === "config" || Boolean(editRoute?.isDefault)),
+    enabled: selected !== undefined && (tab === "config" || configOpen),
+  });
+  const deployments = useQuery({
+    queryKey: ["haproxy", "deployments", selected?.id],
+    queryFn: () => getHaproxyDeployments(selected?.id ?? 0),
+    enabled: selected !== undefined && configOpen,
   });
   const configurationError = configuration.error
     ? configuration.error instanceof Error
@@ -2297,6 +2301,9 @@ export function HaproxyPage() {
           configuration={configuration.data ?? null}
           configurationLoading={configuration.isLoading}
           configurationError={configurationError}
+          certificates={certificates.data ?? []}
+          deployments={deployments.data ?? []}
+          deploymentsLoading={deployments.isLoading}
           csrf={csrf}
           onClose={() => {
             setConfigOpen(false);

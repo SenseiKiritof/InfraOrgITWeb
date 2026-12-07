@@ -1,9 +1,11 @@
 import { useState } from "react";
 import {
   applyHaproxyConfig,
+  type HaproxyCertificate,
   type HaproxyConfigInput,
   type HaproxyConfigResult,
   type HaproxyConfiguration,
+  type HaproxyDeployment,
   type HaproxyInstance,
   type HaproxyRoute,
   updateHaproxyRoute,
@@ -12,6 +14,25 @@ import { type TranslationKey, useI18n } from "../../lib/i18n";
 import { HaproxyDefaultRouteDetails } from "./HaproxyDefaultRouteDetails";
 
 const NEW = "__new__";
+const WILDCARD_ADDRESSES = new Set(["", "0.0.0.0", "::", "*"]);
+const LOOPBACK_ADDRESSES = new Set([
+  "127.0.0.1",
+  "localhost",
+  "::1",
+  "0:0:0:0:0:0:0:1",
+]);
+
+function parseBind(value: string): { address: string; port: number | null } {
+  const trimmed = value.trim();
+  const index = trimmed.lastIndexOf(":");
+  if (index < 0) return { address: trimmed.toLowerCase(), port: null };
+  const address = trimmed
+    .slice(0, index)
+    .replace(/^\[|\]$/g, "")
+    .toLowerCase();
+  const port = Number(trimmed.slice(index + 1));
+  return { address, port: Number.isFinite(port) ? port : null };
+}
 
 function slug(value: string) {
   return value
@@ -34,6 +55,9 @@ export function HaproxyConfigModal({
   configuration,
   configurationLoading = false,
   configurationError = null,
+  certificates,
+  deployments,
+  deploymentsLoading = false,
   csrf,
   onClose,
   onApplied,
@@ -44,6 +68,9 @@ export function HaproxyConfigModal({
   configuration?: HaproxyConfiguration | null;
   configurationLoading?: boolean;
   configurationError?: string | null;
+  certificates: HaproxyCertificate[];
+  deployments: HaproxyDeployment[];
+  deploymentsLoading?: boolean;
   csrf: string;
   onClose: () => void;
   onApplied: () => void;
@@ -77,6 +104,9 @@ export function HaproxyConfigModal({
   const [frontendName, setFrontendName] = useState("");
   const [frontendMode, setFrontendMode] = useState<"http" | "tcp">("http");
   const [bind, setBind] = useState(":443");
+  const [bindSsl, setBindSsl] = useState(false);
+  const [sslCertificate, setSslCertificate] = useState("");
+  const [alpn, setAlpn] = useState("");
   const [backendName, setBackendName] = useState("");
   const [backendMode, setBackendMode] = useState<"http" | "tcp">("http");
   const [serverName, setServerName] = useState("");
@@ -112,6 +142,52 @@ export function HaproxyConfigModal({
     ? backendName.trim() || suggestedBackend
     : backendPick;
 
+  const bindConflict = (value: string): boolean => {
+    const candidate = parseBind(value);
+    if (candidate.port === null) return false;
+    for (const frontend of configuration?.frontends ?? []) {
+      const binds = (frontend as Record<string, unknown>).binds;
+      if (!binds || typeof binds !== "object") continue;
+      for (const bindEntry of Object.values(binds as Record<string, unknown>)) {
+        const record = (bindEntry ?? {}) as Record<string, unknown>;
+        const address =
+          typeof record.address === "string"
+            ? record.address.toLowerCase()
+            : "*";
+        const port =
+          typeof record.port === "number" ? record.port : Number(record.port);
+        if (port !== candidate.port) continue;
+        if (
+          address === candidate.address ||
+          WILDCARD_ADDRESSES.has(address) ||
+          WILDCARD_ADDRESSES.has(candidate.address)
+        )
+          return true;
+      }
+    }
+    return false;
+  };
+
+  const serverPortNumber = Number(serverPort);
+  const serverFilled =
+    newBackend &&
+    serverAddress.trim() !== "" &&
+    !Number.isNaN(serverPortNumber) &&
+    serverPortNumber > 0;
+  const serverInInventory =
+    !serverFilled ||
+    deployments.some((deployment) => {
+      if (deployment.hostPort !== serverPortNumber) return false;
+      if (LOOPBACK_ADDRESSES.has(serverAddress.trim().toLowerCase()))
+        return deployment.serverId === instance.serverId;
+      return (
+        deployment.serverAddress.toLowerCase() ===
+        serverAddress.trim().toLowerCase()
+      );
+    });
+  const showInventoryWarning =
+    serverFilled && !deploymentsLoading && !serverInInventory;
+
   const validate = (): TranslationKey | null => {
     if (isEdit) {
       if (isDefault) return backendPick ? null : "haproxy.configInvalidName";
@@ -123,6 +199,10 @@ export function HaproxyConfigModal({
     if (!frontendNameValue) return "haproxy.configInvalidName";
     if (!backendNameValue) return "haproxy.configInvalidName";
     if (newFrontend && !bind.trim()) return "haproxy.configBindRequired";
+    if (newFrontend && bindSsl && !sslCertificate)
+      return "haproxy.configSslCertificateRequired";
+    if (newFrontend && bind.trim() && bindConflict(bind))
+      return "haproxy.configBindInUse";
     if (!newFrontend && !host.trim()) return "haproxy.configHostRequired";
     if (newFrontend && newBackend && frontendMode !== backendMode)
       return "haproxy.configModeMismatch";
@@ -173,6 +253,9 @@ export function HaproxyConfigModal({
         serverPort: newBackend ? Number(serverPort) : null,
         host: host.trim() || null,
         path: host.trim() ? path.trim() || null : null,
+        bindSsl: newFrontend ? bindSsl : false,
+        sslCertificate: newFrontend && bindSsl ? sslCertificate : null,
+        alpn: newFrontend && bindSsl ? alpn || null : null,
       };
       const applied = await applyHaproxyConfig(instance.id, input, csrf);
       setResult(applied);
@@ -340,6 +423,68 @@ export function HaproxyConfigModal({
                         <p className="text-[11px] text-slate-400">
                           {t("haproxy.configBindHint")}
                         </p>
+                        <label className="flex items-center gap-1 text-xs text-slate-500">
+                          <input
+                            type="checkbox"
+                            checked={bindSsl}
+                            onChange={(event) => {
+                              const checked = event.target.checked;
+                              setBindSsl(checked);
+                              if (checked) {
+                                if (certificates.length > 0 && !sslCertificate)
+                                  setSslCertificate(certificates[0].path);
+                                if (!alpn) setAlpn("h2,http/1.1");
+                              }
+                            }}
+                          />
+                          {t("haproxy.configSsl")}
+                        </label>
+                        {bindSsl &&
+                          (certificates.length === 0 ? (
+                            <p className="text-[11px] text-amber-600">
+                              {t("haproxy.configNoCertificates")}
+                            </p>
+                          ) : (
+                            <>
+                              <label className="flex flex-col gap-1 text-xs text-slate-500">
+                                {t("haproxy.configCertificate")}
+                                <select
+                                  value={sslCertificate}
+                                  onChange={(event) =>
+                                    setSslCertificate(event.target.value)
+                                  }
+                                  className={fieldClass}
+                                >
+                                  {certificates.map((certificate) => (
+                                    <option
+                                      key={certificate.path}
+                                      value={certificate.path}
+                                    >
+                                      {certificate.storageName}
+                                      {certificate.domains
+                                        ? ` · ${certificate.domains}`
+                                        : ""}
+                                    </option>
+                                  ))}
+                                </select>
+                              </label>
+                              <label className="flex flex-col gap-1 text-xs text-slate-500">
+                                {t("haproxy.configAlpn")}
+                                <input
+                                  value={alpn}
+                                  list="haproxy-alpn-options"
+                                  onChange={(event) =>
+                                    setAlpn(event.target.value)
+                                  }
+                                  className={fieldClass}
+                                />
+                                <datalist id="haproxy-alpn-options">
+                                  <option value="h2,http/1.1" />
+                                  <option value="http/1.1" />
+                                </datalist>
+                              </label>
+                            </>
+                          ))}
                       </>
                     )}
                     {!newFrontend && frontends.length >= 2 && (
@@ -493,6 +638,14 @@ export function HaproxyConfigModal({
                             className={fieldClass}
                           />
                         </label>
+                        {showInventoryWarning && (
+                          <p className="text-[11px] text-amber-700">
+                            {t("haproxy.configServerNotInInventory", {
+                              address: serverAddress.trim(),
+                              port: serverPort,
+                            })}
+                          </p>
+                        )}
                       </>
                     )}
                     {!newBackend && backends.length >= 2 && (
@@ -524,6 +677,11 @@ export function HaproxyConfigModal({
                       className={fieldClass}
                     />
                   </label>
+                  {!isEdit && !newFrontend && (
+                    <p className="text-[11px] text-amber-600">
+                      {t("haproxy.configHostRequired")}
+                    </p>
+                  )}
                   <label className="flex flex-col gap-1 text-xs text-slate-500">
                     {t("haproxy.configPath")}
                     <input

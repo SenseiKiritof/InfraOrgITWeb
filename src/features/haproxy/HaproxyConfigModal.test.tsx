@@ -6,7 +6,13 @@ import {
   waitFor,
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { HaproxyInstance, HaproxyRoute } from "../../lib/haproxy";
+import type {
+  HaproxyCertificate,
+  HaproxyConfiguration,
+  HaproxyDeployment,
+  HaproxyInstance,
+  HaproxyRoute,
+} from "../../lib/haproxy";
 import { LanguageProvider } from "../../lib/i18n";
 import { HaproxyConfigModal } from "./HaproxyConfigModal";
 
@@ -83,10 +89,42 @@ const defaultRoute: HaproxyRoute = {
   mode: "http",
 };
 
+const bindConfiguration: HaproxyConfiguration = {
+  raw: "",
+  global: null,
+  defaults: [],
+  frontends: [
+    {
+      name: "fe_main",
+      binds: { b1: { name: "b1", address: "*", port: 443 } },
+    },
+  ],
+  backends: [],
+  reloads: [],
+};
+
+const certificate: HaproxyCertificate = {
+  id: 1,
+  storageName: "app",
+  path: "/etc/ssl/app.pem",
+  domains: "app.test",
+  issuer: "CA",
+  notBefore: null,
+  notAfter: null,
+  size: 100,
+  collectedAt: "2026-01-01T00:00:00Z",
+};
+
 function renderModal(
   routes: HaproxyRoute[],
   onApplied = vi.fn(),
   route: HaproxyRoute | null = null,
+  overrides: {
+    certificates?: HaproxyCertificate[];
+    deployments?: HaproxyDeployment[];
+    deploymentsLoading?: boolean;
+    configuration?: HaproxyConfiguration | null;
+  } = {},
 ) {
   render(
     <LanguageProvider initialLanguage="en">
@@ -94,6 +132,10 @@ function renderModal(
         instance={instance}
         routes={routes}
         route={route}
+        configuration={overrides.configuration ?? null}
+        certificates={overrides.certificates ?? []}
+        deployments={overrides.deployments ?? []}
+        deploymentsLoading={overrides.deploymentsLoading ?? false}
         csrf="csrf"
         onClose={() => {}}
         onApplied={onApplied}
@@ -163,9 +205,9 @@ describe("HaproxyConfigModal", () => {
     fireEvent.click(screen.getByLabelText("Create a new backend"));
 
     fireEvent.click(screen.getByRole("button", { name: "Apply" }));
-    expect(
-      screen.getByText("Host is required for an existing frontend."),
-    ).toBeTruthy();
+    expect(screen.getByRole("alert").textContent).toContain(
+      "Host is required for an existing frontend.",
+    );
     expect(vi.mocked(fetch)).not.toHaveBeenCalled();
 
     fireEvent.change(screen.getByLabelText("Host"), {
@@ -308,6 +350,9 @@ describe("HaproxyConfigModal", () => {
           instance={instance}
           routes={[existingRoute]}
           route={existingRoute}
+          certificates={[]}
+          deployments={[]}
+          deploymentsLoading={false}
           csrf="csrf"
           onClose={() => {}}
           onApplied={() => {}}
@@ -323,6 +368,9 @@ describe("HaproxyConfigModal", () => {
           instance={instance}
           routes={[existingRoute]}
           route={null}
+          certificates={[]}
+          deployments={[]}
+          deploymentsLoading={false}
           csrf="csrf"
           onClose={() => {}}
           onApplied={() => {}}
@@ -335,5 +383,85 @@ describe("HaproxyConfigModal", () => {
     expect((screen.getByLabelText("Path") as HTMLInputElement).value).toBe("/");
     expect(screen.getByLabelText("Backend name")).toBeTruthy();
     expect(screen.queryByDisplayValue("app.example.com")).toBeNull();
+  });
+
+  it("rejects a bind already used by another frontend", () => {
+    renderModal([], vi.fn(), null, { configuration: bindConfiguration });
+
+    fireEvent.change(screen.getByLabelText("Frontend name"), {
+      target: { value: "fe_x" },
+    });
+    fireEvent.change(screen.getByLabelText("Backend name"), {
+      target: { value: "be_x" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Apply" }));
+
+    expect(screen.getByRole("alert").textContent).toContain(
+      "The bind is already used by another frontend.",
+    );
+    expect(vi.mocked(fetch)).not.toHaveBeenCalled();
+  });
+
+  it("requires a certificate when SSL is enabled", () => {
+    renderModal([]);
+
+    fireEvent.change(screen.getByLabelText("Frontend name"), {
+      target: { value: "fe_x" },
+    });
+    fireEvent.change(screen.getByLabelText("Backend name"), {
+      target: { value: "be_x" },
+    });
+    fireEvent.click(screen.getByLabelText("SSL"));
+    fireEvent.click(screen.getByRole("button", { name: "Apply" }));
+
+    expect(screen.getByRole("alert").textContent).toContain(
+      "Select a certificate for the SSL bind.",
+    );
+    expect(vi.mocked(fetch)).not.toHaveBeenCalled();
+  });
+
+  it("warns when the backend server is not in the inventory", () => {
+    renderModal([]);
+
+    fireEvent.change(screen.getByLabelText("Server address"), {
+      target: { value: "10.0.0.9" },
+    });
+    fireEvent.change(screen.getByLabelText("Server port"), {
+      target: { value: "9999" },
+    });
+
+    expect(
+      screen.getByText("No deployment in inventory for 10.0.0.9:9999."),
+    ).toBeTruthy();
+  });
+
+  it("submits the SSL bind attributes", async () => {
+    const onApplied = renderModal([], vi.fn(), null, {
+      certificates: [certificate],
+    });
+
+    fireEvent.change(screen.getByLabelText("Frontend name"), {
+      target: { value: "fe_app" },
+    });
+    fireEvent.change(screen.getByLabelText("Backend name"), {
+      target: { value: "be_app" },
+    });
+    fireEvent.change(screen.getByLabelText("Server address"), {
+      target: { value: "10.0.0.5" },
+    });
+    fireEvent.change(screen.getByLabelText("Host"), {
+      target: { value: "app.test" },
+    });
+    fireEvent.click(screen.getByLabelText("SSL"));
+    fireEvent.click(screen.getByRole("button", { name: "Apply" }));
+
+    await waitFor(() =>
+      expect(screen.getByText("Configuration applied")).toBeTruthy(),
+    );
+    const body = JSON.parse(String(vi.mocked(fetch).mock.calls[0][1]?.body));
+    expect(body.bindSsl).toBe(true);
+    expect(body.sslCertificate).toBe("/etc/ssl/app.pem");
+    expect(body.alpn).toBe("h2,http/1.1");
+    expect(onApplied).toHaveBeenCalled();
   });
 });
