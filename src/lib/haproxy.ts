@@ -478,6 +478,18 @@ export function updateHaproxyRoute(
   );
 }
 
+export function deleteHaproxyRoute(
+  instanceId: number,
+  routeId: number,
+  csrf: string,
+): Promise<HaproxyConfigResult> {
+  return apiFetch<HaproxyConfigResult>(
+    `/api/haproxy/instances/${instanceId}/routes/${routeId}`,
+    { method: "DELETE" },
+    csrf,
+  );
+}
+
 export function refreshHaproxyInstance(
   id: number,
   csrfToken: string,

@@ -52,11 +52,9 @@ export function HaproxyConfigModal({
   const [frontendPick, setFrontendPick] = useState(
     route ? route.frontend : (frontends[0] ?? NEW),
   );
-  const [backendPick, setBackendPick] = useState(
-    route ? route.backend : (backends[0] ?? NEW),
-  );
+  const [backendPick, setBackendPick] = useState(route ? route.backend : NEW);
   const [createNewFrontend, setCreateNewFrontend] = useState(false);
-  const [createNewBackend, setCreateNewBackend] = useState(false);
+  const [createNewBackend, setCreateNewBackend] = useState(!route);
   const [frontendName, setFrontendName] = useState("");
   const [frontendMode, setFrontendMode] = useState<"http" | "tcp">("http");
   const [bind, setBind] = useState(":443");
@@ -264,11 +262,13 @@ export function HaproxyConfigModal({
                         </select>
                       </label>
                     ) : frontends.length === 1 ? (
-                      <div className="flex items-center justify-between gap-2">
-                        <p className="text-xs text-slate-600">
-                          {frontends[0]} ·{" "}
-                          {frontendModeOf(frontends[0]).toUpperCase()}
-                        </p>
+                      <div className="space-y-1">
+                        {!createNewFrontend && (
+                          <p className="text-xs text-slate-600">
+                            {frontends[0]} ·{" "}
+                            {frontendModeOf(frontends[0]).toUpperCase()}
+                          </p>
+                        )}
                         <label className="flex items-center gap-1 text-xs text-slate-500">
                           <input
                             type="checkbox"
@@ -390,18 +390,25 @@ export function HaproxyConfigModal({
                         </select>
                       </label>
                     ) : backends.length === 1 ? (
-                      <div className="flex items-center justify-between gap-2">
-                        <p className="text-xs text-slate-600">
-                          {backends[0]} ·{" "}
-                          {backendModeOf(backends[0]).toUpperCase()}
-                        </p>
+                      <div className="space-y-1">
+                        {!createNewBackend && (
+                          <p className="text-xs text-slate-600">
+                            {backends[0]} ·{" "}
+                            {backendModeOf(backends[0]).toUpperCase()}
+                          </p>
+                        )}
                         <label className="flex items-center gap-1 text-xs text-slate-500">
                           <input
                             type="checkbox"
                             checked={createNewBackend}
-                            onChange={(event) =>
-                              setCreateNewBackend(event.target.checked)
-                            }
+                            onChange={(event) => {
+                              setCreateNewBackend(event.target.checked);
+                              if (
+                                !event.target.checked &&
+                                backends.length === 1
+                              )
+                                setBackendPick(backends[0]);
+                            }}
                           />
                           {t("haproxy.configCreateNewBackend")}
                         </label>

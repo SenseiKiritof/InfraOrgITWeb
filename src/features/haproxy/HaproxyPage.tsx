@@ -16,6 +16,7 @@ import {
 import { formatDateTime } from "../../lib/format";
 import {
   deleteHaproxyCertificate,
+  deleteHaproxyRoute,
   getHaproxyCertificates,
   getHaproxyInstances,
   getHaproxyLive,
@@ -161,6 +162,29 @@ export function HaproxyPage() {
     void queryClient.invalidateQueries({ queryKey: ["haproxy"] });
     if (selected) {
       void refreshHaproxyInstance(selected.id, csrf).catch(() => undefined);
+    }
+  };
+  const deleteRoute = async (row: HaproxyRoute) => {
+    if (!selected || !canConfig || busy) return;
+    if (
+      !window.confirm(
+        t("haproxy.routeDeleteConfirm", { host: row.host, path: row.path }),
+      )
+    )
+      return;
+    setBusy(true);
+    setMessage(null);
+    try {
+      await deleteHaproxyRoute(selected.id, row.id, csrf);
+      void queryClient.invalidateQueries({ queryKey: ["haproxy"] });
+      void refreshHaproxyInstance(selected.id, csrf).catch(() => undefined);
+      setMessage(t("haproxy.routeDeleteOk"));
+    } catch (cause) {
+      setMessage(
+        cause instanceof Error ? cause.message : t("haproxy.routeDeleteFailed"),
+      );
+    } finally {
+      setBusy(false);
     }
   };
   const routes = useQuery({
@@ -1713,16 +1737,26 @@ export function HaproxyPage() {
                                   row.mode === "http" &&
                                   row.host !== "" &&
                                   row.rawCondition === null && (
-                                    <button
-                                      type="button"
-                                      onClick={() => {
-                                        setEditRoute(row);
-                                        setConfigOpen(true);
-                                      }}
-                                      className="rounded border border-slate-300 px-2 py-0.5 text-xs"
-                                    >
-                                      {t("common.edit")}
-                                    </button>
+                                    <div className="flex gap-1">
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          setEditRoute(row);
+                                          setConfigOpen(true);
+                                        }}
+                                        className="rounded border border-slate-300 px-2 py-0.5 text-xs"
+                                      >
+                                        {t("common.edit")}
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={() => void deleteRoute(row)}
+                                        disabled={busy}
+                                        className="rounded border border-red-300 px-2 py-0.5 text-xs text-red-700 disabled:opacity-50"
+                                      >
+                                        {t("common.delete")}
+                                      </button>
+                                    </div>
                                   )}
                               </td>
                             )}
@@ -2177,6 +2211,7 @@ export function HaproxyPage() {
 
       {configOpen && selected && canConfig && (
         <HaproxyConfigModal
+          key={editRoute ? `edit-${editRoute.id}` : "create"}
           instance={selected}
           routes={routes.data ?? []}
           route={editRoute}
