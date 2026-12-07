@@ -845,6 +845,25 @@ const it = {
   "haproxy.configPathInvalid": "Il percorso deve iniziare con /.",
   "haproxy.configModeMismatch":
     "Frontend e backend nuovi devono avere lo stesso mode.",
+  "haproxy.configuration": "Configurazione",
+  "haproxy.configurationHint":
+    "Configurazione letto dalla Data Plane API: frontend, bind, regole, backend, server, global e defaults.",
+  "haproxy.reloads": "Reload",
+  "haproxy.lastReload": "Ultimo reload",
+  "haproxy.reloadFailed": "L'ultimo reload non è riuscito.",
+  "haproxy.frontends": "Frontend",
+  "haproxy.backends": "Backend",
+  "haproxy.binds": "Bind",
+  "haproxy.acls": "ACL",
+  "haproxy.rules": "Regole",
+  "haproxy.healthChecks": "Health check",
+  "haproxy.global": "Global",
+  "haproxy.defaults": "Defaults",
+  "haproxy.rawConfig": "Configurazione raw",
+  "haproxy.serverConfigOnly": "config",
+  "haproxy.serverRuntimeOnly": "solo runtime",
+  "haproxy.configRuntimeMismatch":
+    "Alcuni server sono solo in configurazione o solo nel runtime.",
 
   "serverUpdate.title": "Aggiornamenti sistema operativo",
   "serverUpdate.description":
@@ -2319,6 +2338,25 @@ const en: Record<TranslationKey, string> = {
   "haproxy.configPathInvalid": "Path must start with /.",
   "haproxy.configModeMismatch":
     "New frontend and backend must use the same mode.",
+  "haproxy.configuration": "Configuration",
+  "haproxy.configurationHint":
+    "Configuration read from the Data Plane API: frontend, binds, rules, backend, servers, global and defaults.",
+  "haproxy.reloads": "Reloads",
+  "haproxy.lastReload": "Last reload",
+  "haproxy.reloadFailed": "The last reload failed.",
+  "haproxy.frontends": "Frontends",
+  "haproxy.backends": "Backends",
+  "haproxy.binds": "Binds",
+  "haproxy.acls": "ACLs",
+  "haproxy.rules": "Rules",
+  "haproxy.healthChecks": "Health checks",
+  "haproxy.global": "Global",
+  "haproxy.defaults": "Defaults",
+  "haproxy.rawConfig": "Raw configuration",
+  "haproxy.serverConfigOnly": "config",
+  "haproxy.serverRuntimeOnly": "runtime only",
+  "haproxy.configRuntimeMismatch":
+    "Some servers exist only in the configuration or only at runtime.",
 
   "serverUpdate.title": "Operating system updates",
   "serverUpdate.description":

@@ -18,6 +18,7 @@ import {
   deleteHaproxyCertificate,
   deleteHaproxyRoute,
   getHaproxyCertificates,
+  getHaproxyConfiguration,
   getHaproxyInstances,
   getHaproxyLive,
   getHaproxyMetrics,
@@ -25,6 +26,7 @@ import {
   getHaproxyProtocol,
   getHaproxyRoutes,
   getHaproxyServers,
+  type HaproxyConfiguration,
   type HaproxyInstance,
   type HaproxyMetricPoint,
   type HaproxyRoute,
@@ -47,6 +49,16 @@ import {
 } from "../../lib/i18n";
 import { useServerAccess } from "../../lib/useServerAccess";
 import { HaproxyConfigModal } from "./HaproxyConfigModal";
+import { HaproxyConfigurationPanel } from "./HaproxyConfigurationPanel";
+
+const emptyConfiguration: HaproxyConfiguration = {
+  raw: "",
+  global: null,
+  defaults: [],
+  frontends: [],
+  backends: [],
+  reloads: [],
+};
 
 export function HaproxyPage() {
   const { t, language } = useI18n();
@@ -58,7 +70,7 @@ export function HaproxyPage() {
   const [configOpen, setConfigOpen] = useState(false);
   const [editRoute, setEditRoute] = useState<HaproxyRoute | null>(null);
   const [tab, setTab] = useState<
-    "overview" | "routes" | "servers" | "certificates" | "protocol"
+    "overview" | "routes" | "servers" | "certificates" | "protocol" | "config"
   >("overview");
   const [range, setRange] = useState(60);
   const [aggregateRange, setAggregateRange] = useState(60);
@@ -224,6 +236,16 @@ export function HaproxyPage() {
     enabled: selected !== undefined && tab === "protocol",
     refetchInterval: 30_000,
   });
+  const configuration = useQuery({
+    queryKey: ["haproxy", "configuration", selected?.id],
+    queryFn: () => getHaproxyConfiguration(selected?.id ?? 0),
+    enabled: selected !== undefined && tab === "config",
+  });
+  const configurationError = configuration.error
+    ? configuration.error instanceof Error
+      ? configuration.error.message
+      : String(configuration.error)
+    : null;
   const serverMetrics = useQuery({
     queryKey: ["haproxy", "server-metrics", selected?.id],
     queryFn: () => getHaproxyMetricsSeries(selected?.id ?? 0, 60, "server"),
@@ -448,6 +470,9 @@ export function HaproxyPage() {
     });
   const visibleSelected = serverRows.filter((row) =>
     selectedServers.has(serverKey(row)),
+  );
+  const serverSourceMismatch = (servers.data ?? []).some(
+    (row) => row.configured !== row.runtime,
   );
   const serverGroups = (() => {
     const groups = new Map<string, HaproxyServer[]>();
@@ -1025,6 +1050,13 @@ export function HaproxyPage() {
               >
                 {t("haproxy.protocol")}
               </button>
+              <button
+                type="button"
+                onClick={() => setTab("config")}
+                className={`rounded px-3 py-1 text-xs ${tab === "config" ? "bg-slate-900 text-white" : ""}`}
+              >
+                {t("haproxy.configuration")}
+              </button>
             </div>
             {(tab === "routes" || tab === "servers") && (
               <span className="text-xs text-slate-500">
@@ -1453,6 +1485,13 @@ export function HaproxyPage() {
                 </table>
               </div>
             </div>
+          ) : tab === "config" ? (
+            <HaproxyConfigurationPanel
+              instanceName={selected.name}
+              configuration={configuration.data ?? emptyConfiguration}
+              loading={configuration.isLoading}
+              error={configurationError}
+            />
           ) : (
             <div className="space-y-2">
               {tab === "servers" && (
@@ -1801,367 +1840,398 @@ export function HaproxyPage() {
                     </datalist>
                   </>
                 ) : (
-                  <table className="w-full text-left text-xs">
-                    <thead className="border-b border-slate-200 text-slate-500">
-                      <tr>
-                        <th className="px-2 py-1">
-                          <input
-                            type="checkbox"
-                            checked={
-                              serverRows.length > 0 &&
-                              serverRows.every((row) =>
-                                selectedServers.has(serverKey(row)),
-                              )
-                            }
-                            onChange={(event) => {
-                              if (event.target.checked)
-                                setSelectedServers(
-                                  new Set(serverRows.map(serverKey)),
-                                );
-                              else setSelectedServers(new Set());
-                            }}
-                          />
-                        </th>
-                        <th className="min-w-40 px-2 py-1">
-                          {t("haproxy.backend")}
-                        </th>
-                        <th className="px-2 py-1">{t("haproxy.type")}</th>
-                        <th className="px-2 py-1">{t("haproxy.serverName")}</th>
-                        <th className="px-2 py-1">{t("haproxy.address")}</th>
-                        <th className="px-2 py-1">
-                          {t("haproxy.application")}
-                        </th>
-                        <th className="px-2 py-1">{t("common.status")}</th>
-                        <th className="px-2 py-1">{t("haproxy.check")}</th>
-                        <th className="px-2 py-1">{t("haproxy.weight")}</th>
-                        <th className="px-2 py-1">{t("haproxy.paths")}</th>
-                        <th className="px-2 py-1">
-                          {t("haproxy.reqPerMinuteShort")}
-                        </th>
-                        <th className="px-2 py-1">
-                          {t("haproxy.errors5xxShort")}
-                        </th>
-                        <th className="px-2 py-1" />
-                      </tr>
-                      <tr>
-                        <th />
-                        <th className="px-2 pb-1">
-                          <select
-                            value={serverFilters.backend}
-                            onChange={(event) =>
-                              setServerFilters((current) => ({
-                                ...current,
-                                backend: event.target.value,
-                              }))
-                            }
-                            className="w-full rounded border border-slate-200 px-1 py-0.5 text-[10px] font-normal"
-                          >
-                            <option value="">{t("haproxy.all")}</option>
-                            {serverOptions.backend.map((value) => (
-                              <option key={value} value={value}>
-                                {value}
-                              </option>
-                            ))}
-                          </select>
-                        </th>
-                        <th className="px-2 pb-1">
-                          <select
-                            value={serverFilters.type}
-                            onChange={(event) =>
-                              setServerFilters((current) => ({
-                                ...current,
-                                type: event.target.value,
-                              }))
-                            }
-                            className="w-full rounded border border-slate-200 px-1 py-0.5 text-[10px] font-normal"
-                          >
-                            <option value="">{t("haproxy.all")}</option>
-                            <option value="http">HTTP</option>
-                            <option value="tcp">TCP</option>
-                          </select>
-                        </th>
-                        <th className="px-2 pb-1">
-                          <input
-                            value={serverFilters.server}
-                            onChange={(event) =>
-                              setServerFilters((current) => ({
-                                ...current,
-                                server: event.target.value,
-                              }))
-                            }
-                            list="haproxy-server-names"
-                            placeholder={t("haproxy.filter")}
-                            className="w-full rounded border border-slate-200 px-1 py-0.5 text-[10px] font-normal"
-                          />
-                        </th>
-                        <th className="px-2 pb-1">
-                          <input
-                            value={serverFilters.address}
-                            onChange={(event) =>
-                              setServerFilters((current) => ({
-                                ...current,
-                                address: event.target.value,
-                              }))
-                            }
-                            list="haproxy-server-addresses"
-                            placeholder={t("haproxy.filter")}
-                            className="w-full rounded border border-slate-200 px-1 py-0.5 text-[10px] font-normal"
-                          />
-                        </th>
-                        <th className="px-2 pb-1">
-                          <select
-                            value={serverFilters.application}
-                            onChange={(event) =>
-                              setServerFilters((current) => ({
-                                ...current,
-                                application: event.target.value,
-                              }))
-                            }
-                            className="w-full rounded border border-slate-200 px-1 py-0.5 text-[10px] font-normal"
-                          >
-                            <option value="">{t("haproxy.all")}</option>
-                            {serverOptions.application.map((value) => (
-                              <option key={value} value={value}>
-                                {value}
-                              </option>
-                            ))}
-                          </select>
-                        </th>
-                        <th className="px-2 pb-1">
-                          <select
-                            value={serverFilters.status}
-                            onChange={(event) =>
-                              setServerFilters((current) => ({
-                                ...current,
-                                status: event.target.value,
-                              }))
-                            }
-                            className="w-full rounded border border-slate-200 px-1 py-0.5 text-[10px] font-normal"
-                          >
-                            <option value="">{t("haproxy.all")}</option>
-                            {serverOptions.status.map((value) => (
-                              <option key={value} value={value}>
-                                {value}
-                              </option>
-                            ))}
-                          </select>
-                        </th>
-                        <th className="px-2 pb-1">
-                          <select
-                            value={serverFilters.check}
-                            onChange={(event) =>
-                              setServerFilters((current) => ({
-                                ...current,
-                                check: event.target.value,
-                              }))
-                            }
-                            className="w-full rounded border border-slate-200 px-1 py-0.5 text-[10px] font-normal"
-                          >
-                            <option value="">{t("haproxy.all")}</option>
-                            {serverOptions.check.map((value) => (
-                              <option key={value} value={value}>
-                                {value}
-                              </option>
-                            ))}
-                          </select>
-                        </th>
-                        <th className="px-2 pb-1">
-                          <select
-                            value={serverFilters.weight}
-                            onChange={(event) =>
-                              setServerFilters((current) => ({
-                                ...current,
-                                weight: event.target.value,
-                              }))
-                            }
-                            className="w-full rounded border border-slate-200 px-1 py-0.5 text-[10px] font-normal"
-                          >
-                            <option value="">{t("haproxy.all")}</option>
-                            {serverOptions.weight.map((value) => (
-                              <option key={value} value={value}>
-                                {value}
-                              </option>
-                            ))}
-                          </select>
-                        </th>
-                        {(["paths", "req", "h5xx"] as const).map((field) => (
-                          <th key={field} className="px-2 pb-1">
+                  <>
+                    {serverSourceMismatch && (
+                      <div
+                        role="status"
+                        className="m-2 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900"
+                      >
+                        {t("haproxy.configRuntimeMismatch")}
+                      </div>
+                    )}
+                    <table className="w-full text-left text-xs">
+                      <thead className="border-b border-slate-200 text-slate-500">
+                        <tr>
+                          <th className="px-2 py-1">
                             <input
-                              value={serverFilters[field]}
+                              type="checkbox"
+                              checked={
+                                serverRows.length > 0 &&
+                                serverRows.every((row) =>
+                                  selectedServers.has(serverKey(row)),
+                                )
+                              }
+                              onChange={(event) => {
+                                if (event.target.checked)
+                                  setSelectedServers(
+                                    new Set(serverRows.map(serverKey)),
+                                  );
+                                else setSelectedServers(new Set());
+                              }}
+                            />
+                          </th>
+                          <th className="min-w-40 px-2 py-1">
+                            {t("haproxy.backend")}
+                          </th>
+                          <th className="px-2 py-1">{t("haproxy.type")}</th>
+                          <th className="px-2 py-1">
+                            {t("haproxy.serverName")}
+                          </th>
+                          <th className="px-2 py-1">{t("haproxy.address")}</th>
+                          <th className="px-2 py-1">
+                            {t("haproxy.application")}
+                          </th>
+                          <th className="px-2 py-1">{t("common.status")}</th>
+                          <th className="px-2 py-1">{t("haproxy.check")}</th>
+                          <th className="px-2 py-1">{t("haproxy.weight")}</th>
+                          <th className="px-2 py-1">{t("haproxy.paths")}</th>
+                          <th className="px-2 py-1">
+                            {t("haproxy.reqPerMinuteShort")}
+                          </th>
+                          <th className="px-2 py-1">
+                            {t("haproxy.errors5xxShort")}
+                          </th>
+                          <th className="px-2 py-1" />
+                        </tr>
+                        <tr>
+                          <th />
+                          <th className="px-2 pb-1">
+                            <select
+                              value={serverFilters.backend}
                               onChange={(event) =>
                                 setServerFilters((current) => ({
                                   ...current,
-                                  [field]: event.target.value,
+                                  backend: event.target.value,
                                 }))
                               }
+                              className="w-full rounded border border-slate-200 px-1 py-0.5 text-[10px] font-normal"
+                            >
+                              <option value="">{t("haproxy.all")}</option>
+                              {serverOptions.backend.map((value) => (
+                                <option key={value} value={value}>
+                                  {value}
+                                </option>
+                              ))}
+                            </select>
+                          </th>
+                          <th className="px-2 pb-1">
+                            <select
+                              value={serverFilters.type}
+                              onChange={(event) =>
+                                setServerFilters((current) => ({
+                                  ...current,
+                                  type: event.target.value,
+                                }))
+                              }
+                              className="w-full rounded border border-slate-200 px-1 py-0.5 text-[10px] font-normal"
+                            >
+                              <option value="">{t("haproxy.all")}</option>
+                              <option value="http">HTTP</option>
+                              <option value="tcp">TCP</option>
+                            </select>
+                          </th>
+                          <th className="px-2 pb-1">
+                            <input
+                              value={serverFilters.server}
+                              onChange={(event) =>
+                                setServerFilters((current) => ({
+                                  ...current,
+                                  server: event.target.value,
+                                }))
+                              }
+                              list="haproxy-server-names"
                               placeholder={t("haproxy.filter")}
                               className="w-full rounded border border-slate-200 px-1 py-0.5 text-[10px] font-normal"
                             />
                           </th>
-                        ))}
-                        <th />
-                      </tr>
-                    </thead>
-                    {serverGroups.map((group) => (
-                      <tbody key={group.backend}>
-                        <tr className="border-b border-slate-200 bg-slate-50">
-                          <td className="px-2 py-1">
+                          <th className="px-2 pb-1">
                             <input
-                              type="checkbox"
-                              checked={groupSelected(group.rows)}
+                              value={serverFilters.address}
                               onChange={(event) =>
-                                setSelectedServers((current) => {
-                                  const next = new Set(current);
-                                  for (const row of group.rows) {
-                                    if (event.target.checked)
-                                      next.add(serverKey(row));
-                                    else next.delete(serverKey(row));
-                                  }
-                                  return next;
-                                })
+                                setServerFilters((current) => ({
+                                  ...current,
+                                  address: event.target.value,
+                                }))
                               }
+                              list="haproxy-server-addresses"
+                              placeholder={t("haproxy.filter")}
+                              className="w-full rounded border border-slate-200 px-1 py-0.5 text-[10px] font-normal"
                             />
-                          </td>
-                          <td className="whitespace-nowrap px-2 py-1">
-                            <span className="inline-flex items-center gap-1">
-                              <button
-                                type="button"
-                                onClick={() => toggleGroup(group.backend)}
-                                className="w-3 text-slate-500"
-                              >
-                                {collapsedBackends.has(group.backend)
-                                  ? "▸"
-                                  : "▾"}
-                              </button>
-                              <span className="font-mono font-medium">
-                                {group.backend}
-                              </span>
-                            </span>
-                          </td>
-                          <td colSpan={11} className="px-2 py-1">
-                            {group.mode && (
-                              <span
-                                className={`ml-2 rounded px-1 text-[10px] ${
-                                  group.mode === "tcp"
-                                    ? "bg-amber-100 text-amber-800"
-                                    : "bg-sky-100 text-sky-800"
-                                }`}
-                              >
-                                {modeLabel(group.mode)}
-                              </span>
-                            )}
-                            <span className="ml-2 text-slate-500">
-                              {group.rows.length} server
-                            </span>
-                            <span className="ml-4 text-slate-500">
-                              {t("haproxy.reqPerMinuteShort")}{" "}
-                              <span className="font-medium tabular-nums text-slate-700">
-                                {group.req}
-                              </span>
-                            </span>
-                            <span className="ml-3 text-slate-500">
-                              {t("haproxy.errors5xxShort")}{" "}
-                              <span className="font-medium tabular-nums text-slate-700">
-                                {group.h5xx}
-                              </span>
-                            </span>
-                          </td>
+                          </th>
+                          <th className="px-2 pb-1">
+                            <select
+                              value={serverFilters.application}
+                              onChange={(event) =>
+                                setServerFilters((current) => ({
+                                  ...current,
+                                  application: event.target.value,
+                                }))
+                              }
+                              className="w-full rounded border border-slate-200 px-1 py-0.5 text-[10px] font-normal"
+                            >
+                              <option value="">{t("haproxy.all")}</option>
+                              {serverOptions.application.map((value) => (
+                                <option key={value} value={value}>
+                                  {value}
+                                </option>
+                              ))}
+                            </select>
+                          </th>
+                          <th className="px-2 pb-1">
+                            <select
+                              value={serverFilters.status}
+                              onChange={(event) =>
+                                setServerFilters((current) => ({
+                                  ...current,
+                                  status: event.target.value,
+                                }))
+                              }
+                              className="w-full rounded border border-slate-200 px-1 py-0.5 text-[10px] font-normal"
+                            >
+                              <option value="">{t("haproxy.all")}</option>
+                              {serverOptions.status.map((value) => (
+                                <option key={value} value={value}>
+                                  {value}
+                                </option>
+                              ))}
+                            </select>
+                          </th>
+                          <th className="px-2 pb-1">
+                            <select
+                              value={serverFilters.check}
+                              onChange={(event) =>
+                                setServerFilters((current) => ({
+                                  ...current,
+                                  check: event.target.value,
+                                }))
+                              }
+                              className="w-full rounded border border-slate-200 px-1 py-0.5 text-[10px] font-normal"
+                            >
+                              <option value="">{t("haproxy.all")}</option>
+                              {serverOptions.check.map((value) => (
+                                <option key={value} value={value}>
+                                  {value}
+                                </option>
+                              ))}
+                            </select>
+                          </th>
+                          <th className="px-2 pb-1">
+                            <select
+                              value={serverFilters.weight}
+                              onChange={(event) =>
+                                setServerFilters((current) => ({
+                                  ...current,
+                                  weight: event.target.value,
+                                }))
+                              }
+                              className="w-full rounded border border-slate-200 px-1 py-0.5 text-[10px] font-normal"
+                            >
+                              <option value="">{t("haproxy.all")}</option>
+                              {serverOptions.weight.map((value) => (
+                                <option key={value} value={value}>
+                                  {value}
+                                </option>
+                              ))}
+                            </select>
+                          </th>
+                          {(["paths", "req", "h5xx"] as const).map((field) => (
+                            <th key={field} className="px-2 pb-1">
+                              <input
+                                value={serverFilters[field]}
+                                onChange={(event) =>
+                                  setServerFilters((current) => ({
+                                    ...current,
+                                    [field]: event.target.value,
+                                  }))
+                                }
+                                placeholder={t("haproxy.filter")}
+                                className="w-full rounded border border-slate-200 px-1 py-0.5 text-[10px] font-normal"
+                              />
+                            </th>
+                          ))}
+                          <th />
                         </tr>
-                        {!collapsedBackends.has(group.backend) &&
-                          group.rows.map((row) => {
-                            const key = serverKey(row);
-                            const paths = pathsFor(row.backend);
-                            const mode =
-                              routesByBackend.get(row.backend)?.mode ?? "";
-                            const rate = rateFor(row);
-                            return (
-                              <tr
-                                key={row.id}
-                                className="border-b border-slate-100"
-                              >
-                                <td className="px-2 py-1">
-                                  <input
-                                    type="checkbox"
-                                    checked={selectedServers.has(key)}
-                                    onChange={() => toggleServer(key)}
-                                  />
-                                </td>
-                                <td className="whitespace-nowrap px-2 py-1">
-                                  {row.backend}
-                                </td>
-                                <td className="px-2 py-1">
-                                  {mode ? (
-                                    <span
-                                      className={`rounded px-1 text-[10px] ${
-                                        mode === "tcp"
-                                          ? "bg-amber-100 text-amber-800"
-                                          : "bg-sky-100 text-sky-800"
-                                      }`}
-                                    >
-                                      {modeLabel(mode)}
-                                    </span>
-                                  ) : (
-                                    "—"
-                                  )}
-                                </td>
-                                <td className="px-2 py-1">{row.server}</td>
-                                <td className="px-2 py-1 font-mono">
-                                  {row.address}
-                                </td>
-                                <td className="px-2 py-1">
-                                  {row.applicationNames.length === 0 ? (
-                                    "—"
-                                  ) : (
-                                    <span className="flex flex-wrap gap-1">
-                                      {row.applicationNames
-                                        .slice(0, 2)
-                                        .map((name) => (
-                                          <span
-                                            key={name}
-                                            className="rounded bg-slate-100 px-1 text-[10px] text-slate-700"
-                                          >
-                                            {name}
+                      </thead>
+                      {serverGroups.map((group) => (
+                        <tbody key={group.backend}>
+                          <tr className="border-b border-slate-200 bg-slate-50">
+                            <td className="px-2 py-1">
+                              <input
+                                type="checkbox"
+                                checked={groupSelected(group.rows)}
+                                onChange={(event) =>
+                                  setSelectedServers((current) => {
+                                    const next = new Set(current);
+                                    for (const row of group.rows) {
+                                      if (event.target.checked)
+                                        next.add(serverKey(row));
+                                      else next.delete(serverKey(row));
+                                    }
+                                    return next;
+                                  })
+                                }
+                              />
+                            </td>
+                            <td className="whitespace-nowrap px-2 py-1">
+                              <span className="inline-flex items-center gap-1">
+                                <button
+                                  type="button"
+                                  onClick={() => toggleGroup(group.backend)}
+                                  className="w-3 text-slate-500"
+                                >
+                                  {collapsedBackends.has(group.backend)
+                                    ? "▸"
+                                    : "▾"}
+                                </button>
+                                <span className="font-mono font-medium">
+                                  {group.backend}
+                                </span>
+                              </span>
+                            </td>
+                            <td colSpan={11} className="px-2 py-1">
+                              {group.mode && (
+                                <span
+                                  className={`ml-2 rounded px-1 text-[10px] ${
+                                    group.mode === "tcp"
+                                      ? "bg-amber-100 text-amber-800"
+                                      : "bg-sky-100 text-sky-800"
+                                  }`}
+                                >
+                                  {modeLabel(group.mode)}
+                                </span>
+                              )}
+                              <span className="ml-2 text-slate-500">
+                                {group.rows.length} server
+                              </span>
+                              <span className="ml-4 text-slate-500">
+                                {t("haproxy.reqPerMinuteShort")}{" "}
+                                <span className="font-medium tabular-nums text-slate-700">
+                                  {group.req}
+                                </span>
+                              </span>
+                              <span className="ml-3 text-slate-500">
+                                {t("haproxy.errors5xxShort")}{" "}
+                                <span className="font-medium tabular-nums text-slate-700">
+                                  {group.h5xx}
+                                </span>
+                              </span>
+                            </td>
+                          </tr>
+                          {!collapsedBackends.has(group.backend) &&
+                            group.rows.map((row) => {
+                              const key = serverKey(row);
+                              const paths = pathsFor(row.backend);
+                              const mode =
+                                routesByBackend.get(row.backend)?.mode ?? "";
+                              const rate = rateFor(row);
+                              return (
+                                <tr
+                                  key={row.id}
+                                  className="border-b border-slate-100"
+                                >
+                                  <td className="px-2 py-1">
+                                    <input
+                                      type="checkbox"
+                                      checked={selectedServers.has(key)}
+                                      onChange={() => toggleServer(key)}
+                                    />
+                                  </td>
+                                  <td className="whitespace-nowrap px-2 py-1">
+                                    {row.backend}
+                                  </td>
+                                  <td className="px-2 py-1">
+                                    {mode ? (
+                                      <span
+                                        className={`rounded px-1 text-[10px] ${
+                                          mode === "tcp"
+                                            ? "bg-amber-100 text-amber-800"
+                                            : "bg-sky-100 text-sky-800"
+                                        }`}
+                                      >
+                                        {modeLabel(mode)}
+                                      </span>
+                                    ) : (
+                                      "—"
+                                    )}
+                                  </td>
+                                  <td className="px-2 py-1">{row.server}</td>
+                                  <td className="px-2 py-1 font-mono">
+                                    {row.address}
+                                  </td>
+                                  <td className="px-2 py-1">
+                                    {row.applicationNames.length === 0 ? (
+                                      "—"
+                                    ) : (
+                                      <span className="flex flex-wrap gap-1">
+                                        {row.applicationNames
+                                          .slice(0, 2)
+                                          .map((name) => (
+                                            <span
+                                              key={name}
+                                              className="rounded bg-slate-100 px-1 text-[10px] text-slate-700"
+                                            >
+                                              {name}
+                                            </span>
+                                          ))}
+                                        {row.applicationNames.length > 2 && (
+                                          <span className="text-[10px] text-slate-500">
+                                            +{row.applicationNames.length - 2}
                                           </span>
-                                        ))}
-                                      {row.applicationNames.length > 2 && (
-                                        <span className="text-[10px] text-slate-500">
-                                          +{row.applicationNames.length - 2}
+                                        )}
+                                      </span>
+                                    )}
+                                  </td>
+                                  <td className="px-2 py-1">
+                                    <span className="flex flex-wrap items-center gap-1">
+                                      {row.runtime === false ? (
+                                        <span
+                                          title={t("haproxy.serverConfigOnly")}
+                                          className="rounded bg-slate-100 px-1 text-[10px] text-slate-600"
+                                        >
+                                          {t("haproxy.serverConfigOnly")}
+                                        </span>
+                                      ) : row.status ? (
+                                        <ServerStatusBadge
+                                          status={row.status}
+                                        />
+                                      ) : (
+                                        "—"
+                                      )}
+                                      {row.configured === false && (
+                                        <span
+                                          title={t("haproxy.serverRuntimeOnly")}
+                                          className="rounded bg-amber-100 px-1 text-[10px] text-amber-800"
+                                        >
+                                          {t("haproxy.serverRuntimeOnly")}
                                         </span>
                                       )}
                                     </span>
-                                  )}
-                                </td>
-                                <td className="px-2 py-1">
-                                  {row.status ? (
-                                    <ServerStatusBadge status={row.status} />
-                                  ) : (
-                                    "—"
-                                  )}
-                                </td>
-                                <td className="px-2 py-1">
-                                  {row.checkStatus ?? "—"}
-                                </td>
-                                <td className="px-2 py-1">
-                                  {row.weight ?? "—"}
-                                </td>
-                                <td className="px-2 py-1 font-mono text-[10px]">
-                                  {paths.length === 0
-                                    ? "—"
-                                    : paths.slice(0, 3).join(", ") +
-                                      (paths.length > 3
-                                        ? ` +${paths.length - 3}`
-                                        : "")}
-                                </td>
-                                <td className="px-2 py-1 tabular-nums">
-                                  {rate?.req ?? "—"}
-                                </td>
-                                <td className="px-2 py-1 tabular-nums">
-                                  {rate?.h5xx ?? "—"}
-                                </td>
-                                <td className="px-2 py-1">
-                                  <span className="flex flex-wrap gap-1">
-                                    {(["ready", "drain", "maint"] as const).map(
-                                      (action) => (
+                                  </td>
+                                  <td className="px-2 py-1">
+                                    {row.checkStatus ?? "—"}
+                                  </td>
+                                  <td className="px-2 py-1">
+                                    {row.weight ?? "—"}
+                                  </td>
+                                  <td className="px-2 py-1 font-mono text-[10px]">
+                                    {paths.length === 0
+                                      ? "—"
+                                      : paths.slice(0, 3).join(", ") +
+                                        (paths.length > 3
+                                          ? ` +${paths.length - 3}`
+                                          : "")}
+                                  </td>
+                                  <td className="px-2 py-1 tabular-nums">
+                                    {rate?.req ?? "—"}
+                                  </td>
+                                  <td className="px-2 py-1 tabular-nums">
+                                    {rate?.h5xx ?? "—"}
+                                  </td>
+                                  <td className="px-2 py-1">
+                                    <span className="flex flex-wrap gap-1">
+                                      {(
+                                        ["ready", "drain", "maint"] as const
+                                      ).map((action) => (
                                         <button
                                           key={action}
                                           type="button"
@@ -2177,28 +2247,28 @@ export function HaproxyPage() {
                                         >
                                           {action}
                                         </button>
-                                      ),
-                                    )}
-                                  </span>
-                                </td>
-                              </tr>
-                            );
-                          })}
-                      </tbody>
-                    ))}
-                    {serverRows.length === 0 && (
-                      <tbody>
-                        <tr>
-                          <td
-                            colSpan={13}
-                            className="px-2 py-4 text-center text-slate-500"
-                          >
-                            {t("haproxy.noServers")}
-                          </td>
-                        </tr>
-                      </tbody>
-                    )}
-                  </table>
+                                      ))}
+                                    </span>
+                                  </td>
+                                </tr>
+                              );
+                            })}
+                        </tbody>
+                      ))}
+                      {serverRows.length === 0 && (
+                        <tbody>
+                          <tr>
+                            <td
+                              colSpan={13}
+                              className="px-2 py-4 text-center text-slate-500"
+                            >
+                              {t("haproxy.noServers")}
+                            </td>
+                          </tr>
+                        </tbody>
+                      )}
+                    </table>
+                  </>
                 )}
               </div>
               <datalist id="haproxy-server-names">
