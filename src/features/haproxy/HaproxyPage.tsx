@@ -1738,21 +1738,22 @@ export function HaproxyPage() {
                             </td>
                             {canConfig && (
                               <td className="px-2 py-1">
-                                {!row.isDefault &&
-                                  row.mode === "http" &&
-                                  row.host !== "" &&
-                                  row.rawCondition === null && (
-                                    <div className="flex gap-1">
-                                      <button
-                                        type="button"
-                                        onClick={() => {
-                                          setEditRoute(row);
-                                          setConfigOpen(true);
-                                        }}
-                                        className="rounded border border-slate-300 px-2 py-0.5 text-xs"
-                                      >
-                                        {t("common.edit")}
-                                      </button>
+                                {(row.isDefault ||
+                                  (row.mode === "http" &&
+                                    row.host !== "" &&
+                                    row.rawCondition === null)) && (
+                                  <div className="flex gap-1">
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        setEditRoute(row);
+                                        setConfigOpen(true);
+                                      }}
+                                      className="rounded border border-slate-300 px-2 py-0.5 text-xs"
+                                    >
+                                      {t("common.edit")}
+                                    </button>
+                                    {!row.isDefault && (
                                       <button
                                         type="button"
                                         onClick={() => void deleteRoute(row)}
@@ -1761,8 +1762,9 @@ export function HaproxyPage() {
                                       >
                                         {t("common.delete")}
                                       </button>
-                                    </div>
-                                  )}
+                                    )}
+                                  </div>
+                                )}
                               </td>
                             )}
                           </tr>
