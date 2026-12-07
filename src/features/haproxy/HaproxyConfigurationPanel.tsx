@@ -2,13 +2,19 @@ import { useState } from "react";
 import { formatDateTime } from "../../lib/format";
 import {
   deleteHaproxyBind,
+  deleteHaproxyServer,
   type HaproxyCertificate,
   type HaproxyConfiguration,
+  type HaproxyHealthCheckInput,
   type HaproxyReload,
+  type HaproxyServerInput,
 } from "../../lib/haproxy";
 import { type Language, useI18n } from "../../lib/i18n";
+import { HaproxyBackendEditModal } from "./HaproxyBackendEditModal";
 import { HaproxyBindModal, type HaproxyBindValue } from "./HaproxyBindModal";
 import { HaproxyFrontendEditModal } from "./HaproxyFrontendEditModal";
+import { HaproxyHealthCheckModal } from "./HaproxyHealthCheckModal";
+import { HaproxyServerModal } from "./HaproxyServerModal";
 
 interface HaproxyConfigurationPanelProps {
   instanceId: number;
@@ -31,6 +37,21 @@ interface FrontendEditorState {
 interface BindEditorState {
   frontend: string;
   bind?: HaproxyBindValue;
+}
+
+interface BackendEditorState {
+  backend: string;
+  mode: "http" | "tcp";
+}
+
+interface ServerEditorState {
+  backend: string;
+  server?: HaproxyServerInput;
+}
+
+interface HealthEditorState {
+  backend: string;
+  current: HaproxyHealthCheckInput;
 }
 
 interface FlatRow {
@@ -64,6 +85,52 @@ function bindValue(bind: Record<string, unknown>): HaproxyBindValue {
       typeof bind.ssl_certificate === "string" ? bind.ssl_certificate : null,
     alpn: typeof bind.alpn === "string" ? bind.alpn : null,
   };
+}
+
+function serverValue(server: Record<string, unknown>): HaproxyServerInput {
+  const port =
+    typeof server.port === "number" ? server.port : Number(server.port);
+  const weight = typeof server.weight === "number" ? server.weight : null;
+  return {
+    name: text(server.name, ""),
+    address: typeof server.address === "string" ? server.address : "",
+    port: Number.isFinite(port) ? port : 0,
+    checkEnabled: server.check === "enabled" || server.check === true,
+    weight,
+    backup: server.backup === true || server.backup === "enabled",
+  };
+}
+
+function parseHealthCheck(
+  backend: Record<string, unknown>,
+): HaproxyHealthCheckInput {
+  const advCheck =
+    typeof backend.adv_check === "string" ? backend.adv_check : "";
+  if (advCheck === "httpchk") {
+    const checks = asArray(backend.http_check_list).map(asRecord);
+    const send = checks.find((check) => check.type === "send");
+    const expect = checks.find((check) => check.type === "expect");
+    const hostHeader = asArray(send?.headers)
+      .map(asRecord)
+      .find((header) => String(header.name).toLowerCase() === "host");
+    return {
+      type: "http",
+      method: typeof send?.method === "string" ? send.method : null,
+      uri: typeof send?.uri === "string" ? send.uri : null,
+      host:
+        typeof hostHeader?.fmt === "string"
+          ? hostHeader.fmt
+          : typeof hostHeader?.value === "string"
+            ? hostHeader.value
+            : null,
+      expectedStatus:
+        expect?.match === "status" && typeof expect.pattern === "string"
+          ? expect.pattern
+          : null,
+    };
+  }
+  if (advCheck === "tcp-check") return { type: "tcp" };
+  return { type: "none" };
 }
 
 function flatten(input: unknown, prefix = ""): FlatRow[] {
@@ -157,23 +224,53 @@ export function HaproxyConfigurationPanel({
     null,
   );
   const [bindEditor, setBindEditor] = useState<BindEditorState | null>(null);
+  const [backendEditor, setBackendEditor] = useState<BackendEditorState | null>(
+    null,
+  );
+  const [serverEditor, setServerEditor] = useState<ServerEditorState | null>(
+    null,
+  );
+  const [healthEditor, setHealthEditor] = useState<HealthEditorState | null>(
+    null,
+  );
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
-  const [bindError, setBindError] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
 
   const removeBind = async (frontend: string, bindName: string) => {
     if (!window.confirm(t("haproxy.bindDeleteConfirm", { name: bindName })))
       return;
     setBusy(true);
     setMessage(null);
-    setBindError(null);
+    setActionError(null);
     try {
       await deleteHaproxyBind(instanceId, frontend, bindName, csrf);
       setMessage(t("haproxy.bindDeleted"));
       onApplied();
     } catch (cause) {
-      setBindError(
+      setActionError(
         cause instanceof Error ? cause.message : t("haproxy.deleteBindFailed"),
+      );
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const removeServer = async (backend: string, serverName: string) => {
+    if (!window.confirm(t("haproxy.serverDeleteConfirm", { name: serverName })))
+      return;
+    setBusy(true);
+    setMessage(null);
+    setActionError(null);
+    try {
+      await deleteHaproxyServer(instanceId, backend, serverName, csrf);
+      setMessage(t("haproxy.serverDeleted"));
+      onApplied();
+    } catch (cause) {
+      setActionError(
+        cause instanceof Error
+          ? cause.message
+          : t("haproxy.serverDeleteFailed"),
       );
     } finally {
       setBusy(false);
@@ -217,12 +314,12 @@ export function HaproxyConfigurationPanel({
           {message}
         </div>
       )}
-      {bindError && (
+      {actionError && (
         <div
           role="alert"
           className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-800"
         >
-          {bindError}
+          {actionError}
         </div>
       )}
 
@@ -428,6 +525,12 @@ export function HaproxyConfigurationPanel({
         </h4>
         {configuration.backends.map((item) => {
           const backend = asRecord(item);
+          const backendName = text(backend.name);
+          const backendMode = backend.mode === "tcp" ? "tcp" : "http";
+          const hasHealthCheck =
+            Boolean(backend.adv_check) ||
+            asArray(backend.http_check_list).length > 0 ||
+            asArray(backend.tcp_check_list).length > 0;
           const servers = Object.values(asRecord(backend.servers)).map(
             asRecord,
           );
@@ -450,6 +553,31 @@ export function HaproxyConfigurationPanel({
                     {String(backend.adv_check)}
                   </span>
                 ) : null}
+                {canManage && (
+                  <span className="ml-auto flex items-center gap-1">
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() =>
+                        setBackendEditor({
+                          backend: backendName,
+                          mode: backendMode,
+                        })
+                      }
+                      className="rounded border border-slate-300 px-2 py-0.5 text-[10px] disabled:opacity-40"
+                    >
+                      {t("haproxy.editBackend")}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => setServerEditor({ backend: backendName })}
+                      className="rounded border border-slate-300 px-2 py-0.5 text-[10px] disabled:opacity-40"
+                    >
+                      {t("haproxy.addServer")}
+                    </button>
+                  </span>
+                )}
               </div>
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-xs">
@@ -461,6 +589,9 @@ export function HaproxyConfigurationPanel({
                       <th className="px-2 py-1">{t("haproxy.check")}</th>
                       <th className="px-2 py-1">{t("haproxy.weight")}</th>
                       <th className="px-2 py-1">Backup</th>
+                      {canManage && (
+                        <th className="px-2 py-1">{t("common.actions")}</th>
+                      )}
                     </tr>
                   </thead>
                   <tbody>
@@ -485,12 +616,44 @@ export function HaproxyConfigurationPanel({
                         <td className="px-2 py-1">
                           {server.backup === true ? "yes" : "no"}
                         </td>
+                        {canManage && (
+                          <td className="px-2 py-1">
+                            <span className="flex items-center gap-1">
+                              <button
+                                type="button"
+                                disabled={busy}
+                                onClick={() =>
+                                  setServerEditor({
+                                    backend: backendName,
+                                    server: serverValue(server),
+                                  })
+                                }
+                                className="rounded border border-slate-300 px-2 py-0.5 text-[10px] disabled:opacity-40"
+                              >
+                                {t("haproxy.editServer")}
+                              </button>
+                              <button
+                                type="button"
+                                disabled={busy}
+                                onClick={() =>
+                                  void removeServer(
+                                    backendName,
+                                    text(server.name),
+                                  )
+                                }
+                                className="rounded border border-red-300 px-2 py-0.5 text-[10px] text-red-700 disabled:opacity-40"
+                              >
+                                {t("haproxy.deleteServer")}
+                              </button>
+                            </span>
+                          </td>
+                        )}
                       </tr>
                     ))}
                     {servers.length === 0 && (
                       <tr>
                         <td
-                          colSpan={6}
+                          colSpan={canManage ? 7 : 6}
                           className="px-2 py-3 text-center text-slate-500"
                         >
                           —
@@ -501,13 +664,34 @@ export function HaproxyConfigurationPanel({
                 </table>
               </div>
               <div className="space-y-1">
-                <JsonDetails
-                  label={`${t("haproxy.healthChecks")} (${asArray(backend.http_check_list).length + asArray(backend.tcp_check_list).length})`}
-                  value={{
-                    http_check_list: backend.http_check_list ?? [],
-                    tcp_check_list: backend.tcp_check_list ?? [],
-                  }}
-                />
+                <div className="flex flex-wrap items-center gap-2">
+                  <JsonDetails
+                    label={`${t("haproxy.healthChecks")} (${asArray(backend.http_check_list).length + asArray(backend.tcp_check_list).length})`}
+                    value={{
+                      http_check_list: backend.http_check_list ?? [],
+                      tcp_check_list: backend.tcp_check_list ?? [],
+                    }}
+                  />
+                  {canManage && (
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() =>
+                        setHealthEditor({
+                          backend: backendName,
+                          current: parseHealthCheck(backend),
+                        })
+                      }
+                      className="rounded border border-slate-300 px-2 py-0.5 text-[10px] disabled:opacity-40"
+                    >
+                      {t(
+                        hasHealthCheck
+                          ? "haproxy.healthCheckEdit"
+                          : "haproxy.healthCheckAdd",
+                      )}
+                    </button>
+                  )}
+                </div>
               </div>
             </div>
           );
@@ -566,6 +750,45 @@ export function HaproxyConfigurationPanel({
           onApplied={() => {
             onApplied();
             setMessage(t("haproxy.bindSaved"));
+          }}
+        />
+      )}
+      {backendEditor && (
+        <HaproxyBackendEditModal
+          instanceId={instanceId}
+          backend={backendEditor.backend}
+          mode={backendEditor.mode}
+          csrf={csrf}
+          onClose={() => setBackendEditor(null)}
+          onApplied={() => {
+            onApplied();
+            setMessage(t("haproxy.backendSaved"));
+          }}
+        />
+      )}
+      {serverEditor && (
+        <HaproxyServerModal
+          instanceId={instanceId}
+          backend={serverEditor.backend}
+          server={serverEditor.server}
+          csrf={csrf}
+          onClose={() => setServerEditor(null)}
+          onApplied={() => {
+            onApplied();
+            setMessage(t("haproxy.serverSaved"));
+          }}
+        />
+      )}
+      {healthEditor && (
+        <HaproxyHealthCheckModal
+          instanceId={instanceId}
+          backend={healthEditor.backend}
+          current={healthEditor.current}
+          csrf={csrf}
+          onClose={() => setHealthEditor(null)}
+          onApplied={() => {
+            onApplied();
+            setMessage(t("haproxy.healthCheckSaved"));
           }}
         />
       )}
