@@ -700,3 +700,35 @@ export function refreshHaproxyInstance(
     csrfToken,
   );
 }
+
+export interface HaproxyRawConfig {
+  raw: string;
+}
+
+export function getHaproxyRaw(id: number): Promise<HaproxyRawConfig> {
+  return apiFetch<HaproxyRawConfig>(`/api/haproxy/instances/${id}/raw`);
+}
+
+export function validateHaproxyRaw(
+  id: number,
+  raw: string,
+  csrf: string,
+): Promise<{ valid: boolean }> {
+  return apiFetch<{ valid: boolean }>(
+    `/api/haproxy/instances/${id}/raw/validate`,
+    { method: "POST", body: JSON.stringify({ raw }) },
+    csrf,
+  );
+}
+
+export function applyHaproxyRaw(
+  id: number,
+  raw: string,
+  csrf: string,
+): Promise<HaproxyConfigResult> {
+  return apiFetch<HaproxyConfigResult>(
+    `/api/haproxy/instances/${id}/raw`,
+    { method: "PUT", body: JSON.stringify({ raw }) },
+    csrf,
+  );
+}

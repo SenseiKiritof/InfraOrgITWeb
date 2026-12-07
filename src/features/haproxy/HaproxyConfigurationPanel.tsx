@@ -14,6 +14,7 @@ import { HaproxyBackendEditModal } from "./HaproxyBackendEditModal";
 import { HaproxyBindModal, type HaproxyBindValue } from "./HaproxyBindModal";
 import { HaproxyFrontendEditModal } from "./HaproxyFrontendEditModal";
 import { HaproxyHealthCheckModal } from "./HaproxyHealthCheckModal";
+import { HaproxyRawEditorModal } from "./HaproxyRawEditorModal";
 import { HaproxyServerModal } from "./HaproxyServerModal";
 
 interface HaproxyConfigurationPanelProps {
@@ -233,6 +234,7 @@ export function HaproxyConfigurationPanel({
   const [healthEditor, setHealthEditor] = useState<HealthEditorState | null>(
     null,
   );
+  const [showRawEditor, setShowRawEditor] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
@@ -716,9 +718,21 @@ export function HaproxyConfigurationPanel({
       </section>
 
       <section className="space-y-2">
-        <h4 className="text-xs font-semibold uppercase tracking-wide text-slate-500">
-          {t("haproxy.rawConfig")}
-        </h4>
+        <div className="flex items-center justify-between gap-2">
+          <h4 className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+            {t("haproxy.rawConfig")}
+          </h4>
+          {canManage && (
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => setShowRawEditor(true)}
+              className="rounded border border-slate-300 px-2 py-0.5 text-[10px] disabled:opacity-40"
+            >
+              {t("haproxy.rawEdit")}
+            </button>
+          )}
+        </div>
         <pre className="max-h-96 overflow-auto rounded bg-slate-900 p-3 text-[10px] text-slate-100">
           {configuration.raw}
         </pre>
@@ -789,6 +803,19 @@ export function HaproxyConfigurationPanel({
           onApplied={() => {
             onApplied();
             setMessage(t("haproxy.healthCheckSaved"));
+          }}
+        />
+      )}
+      {showRawEditor && (
+        <HaproxyRawEditorModal
+          instanceId={instanceId}
+          instanceName={instanceName}
+          initialRaw={configuration.raw}
+          csrf={csrf}
+          onClose={() => setShowRawEditor(false)}
+          onApplied={() => {
+            onApplied();
+            setMessage(t("haproxy.rawSaved"));
           }}
         />
       )}
