@@ -73,6 +73,16 @@ const secondRoute: HaproxyRoute = {
   host: "other.example.com",
 };
 
+const defaultRoute: HaproxyRoute = {
+  ...existingRoute,
+  id: 1,
+  isDefault: true,
+  host: "",
+  rawCondition: "default_backend",
+  backend: "be_app",
+  mode: "http",
+};
+
 function renderModal(
   routes: HaproxyRoute[],
   onApplied = vi.fn(),
@@ -253,6 +263,39 @@ describe("HaproxyConfigModal", () => {
     expect(JSON.parse(String(call[1]?.body))).toEqual({
       host: "new.example.com",
       path: "/api",
+      backendName: "be_other",
+    });
+    expect(onApplied).toHaveBeenCalled();
+  });
+
+  it("edits the default route backend only", async () => {
+    const onApplied = renderModal(
+      [existingRoute, secondRoute],
+      vi.fn(),
+      defaultRoute,
+    );
+
+    expect(screen.getByText("Edit default backend")).toBeTruthy();
+    expect(screen.queryByLabelText("Host")).toBeNull();
+    expect(screen.queryByLabelText("Path")).toBeNull();
+    expect((screen.getByLabelText("Backend") as HTMLSelectElement).value).toBe(
+      "be_app",
+    );
+
+    fireEvent.change(screen.getByLabelText("Backend"), {
+      target: { value: "be_other" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+
+    await waitFor(() =>
+      expect(screen.getByText("Configuration applied")).toBeTruthy(),
+    );
+    const call = vi.mocked(fetch).mock.calls[0];
+    expect(String(call[0])).toBe("/api/haproxy/instances/5/routes/1");
+    expect(call[1]?.method).toBe("PUT");
+    expect(JSON.parse(String(call[1]?.body))).toEqual({
+      host: "",
+      path: "/",
       backendName: "be_other",
     });
     expect(onApplied).toHaveBeenCalled();
