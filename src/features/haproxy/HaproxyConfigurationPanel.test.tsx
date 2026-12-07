@@ -62,10 +62,15 @@ const renderPanel = (
   render(
     <LanguageProvider initialLanguage="it">
       <HaproxyConfigurationPanel
+        instanceId={1}
         instanceName="haproxy-test"
         configuration={configuration}
         loading={false}
         error={null}
+        canManage={false}
+        certificates={[]}
+        csrf="csrf"
+        onApplied={() => {}}
         {...props}
       />
     </LanguageProvider>,
