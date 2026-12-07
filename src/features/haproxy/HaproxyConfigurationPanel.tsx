@@ -717,12 +717,12 @@ export function HaproxyConfigurationPanel({
         <KeyValueTable rows={flatten(configuration.defaults)} />
       </section>
 
-      <section className="space-y-2">
-        <div className="flex items-center justify-between gap-2">
-          <h4 className="text-xs font-semibold uppercase tracking-wide text-slate-500">
-            {t("haproxy.rawConfig")}
-          </h4>
-          {canManage && (
+      {canManage && (
+        <section className="space-y-2">
+          <div className="flex items-center justify-between gap-2">
+            <h4 className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+              {t("haproxy.rawConfig")}
+            </h4>
             <button
               type="button"
               disabled={busy}
@@ -731,12 +731,12 @@ export function HaproxyConfigurationPanel({
             >
               {t("haproxy.rawEdit")}
             </button>
-          )}
-        </div>
-        <pre className="max-h-96 overflow-auto rounded bg-slate-900 p-3 text-[10px] text-slate-100">
-          {configuration.raw}
-        </pre>
-      </section>
+          </div>
+          <pre className="max-h-96 overflow-auto rounded bg-slate-900 p-3 text-[10px] text-slate-100">
+            {configuration.raw}
+          </pre>
+        </section>
+      )}
 
       {editFrontend && (
         <HaproxyFrontendEditModal
