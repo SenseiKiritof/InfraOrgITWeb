@@ -42,6 +42,17 @@ export function HaproxyConfigModal({
 }) {
   const { t } = useI18n();
   const isEdit = Boolean(route);
+  const isDefault = Boolean(route?.isDefault);
+  const titleKey: TranslationKey = isDefault
+    ? "haproxy.configDefaultTitle"
+    : isEdit
+      ? "haproxy.configEditTitle"
+      : "haproxy.configTitle";
+  const hintKey: TranslationKey = isDefault
+    ? "haproxy.configDefaultHint"
+    : isEdit
+      ? "haproxy.configEditHint"
+      : "haproxy.configHint";
   const frontends = distinct(routes.map((item) => item.frontend));
   const backends = distinct(routes.map((item) => item.backend));
   const frontendModeOf = (name: string) =>
@@ -95,6 +106,7 @@ export function HaproxyConfigModal({
 
   const validate = (): TranslationKey | null => {
     if (isEdit) {
+      if (isDefault) return backendPick ? null : "haproxy.configInvalidName";
       if (!host.trim()) return "haproxy.configHostRequired";
       if (!path.trim().startsWith("/")) return "haproxy.configPathInvalid";
       if (!backendPick) return "haproxy.configInvalidName";
@@ -130,8 +142,8 @@ export function HaproxyConfigModal({
           instance.id,
           route.id,
           {
-            host: host.trim(),
-            path: path.trim() || "/",
+            host: isDefault ? "" : host.trim(),
+            path: isDefault ? "/" : path.trim() || "/",
             backendName: backendPick,
           },
           csrf,
@@ -174,15 +186,13 @@ export function HaproxyConfigModal({
       <section
         role="dialog"
         aria-modal="true"
-        aria-label={t(
-          isEdit ? "haproxy.configEditTitle" : "haproxy.configTitle",
-        )}
+        aria-label={t(titleKey)}
         className="flex max-h-[calc(100vh-2rem)] w-full max-w-2xl flex-col overflow-hidden rounded-lg bg-white shadow-xl"
       >
         <div className="flex shrink-0 items-start justify-between gap-4 border-b border-slate-200 px-5 py-4">
           <div>
             <h2 className="text-sm font-semibold uppercase tracking-wide text-slate-500">
-              {t(isEdit ? "haproxy.configEditTitle" : "haproxy.configTitle")}
+              {t(titleKey)}
             </h2>
             <p className="mt-1 text-xs text-slate-600">
               {instance.name} · {instance.environmentLabel}
@@ -221,9 +231,7 @@ export function HaproxyConfigModal({
             </div>
           ) : (
             <>
-              <p className="text-xs text-slate-500">
-                {t(isEdit ? "haproxy.configEditHint" : "haproxy.configHint")}
-              </p>
+              <p className="text-xs text-slate-500">{t(hintKey)}</p>
 
               <div className="space-y-2 rounded-md border border-slate-200 bg-slate-50 p-3">
                 {isEdit ? (
@@ -489,27 +497,29 @@ export function HaproxyConfigModal({
                 )}
               </div>
 
-              <div className="space-y-2 rounded-md border border-slate-200 bg-slate-50 p-3">
-                <label className="flex flex-col gap-1 text-xs text-slate-500">
-                  {t("haproxy.configHost")}
-                  <input
-                    value={host}
-                    onChange={(event) => setHost(event.target.value)}
-                    className={fieldClass}
-                  />
-                </label>
-                <label className="flex flex-col gap-1 text-xs text-slate-500">
-                  {t("haproxy.configPath")}
-                  <input
-                    value={path}
-                    onChange={(event) => setPath(event.target.value)}
-                    className={fieldClass}
-                  />
-                </label>
-                <p className="text-[11px] text-slate-400">
-                  {t("haproxy.configRouteHint")}
-                </p>
-              </div>
+              {!isDefault && (
+                <div className="space-y-2 rounded-md border border-slate-200 bg-slate-50 p-3">
+                  <label className="flex flex-col gap-1 text-xs text-slate-500">
+                    {t("haproxy.configHost")}
+                    <input
+                      value={host}
+                      onChange={(event) => setHost(event.target.value)}
+                      className={fieldClass}
+                    />
+                  </label>
+                  <label className="flex flex-col gap-1 text-xs text-slate-500">
+                    {t("haproxy.configPath")}
+                    <input
+                      value={path}
+                      onChange={(event) => setPath(event.target.value)}
+                      className={fieldClass}
+                    />
+                  </label>
+                  <p className="text-[11px] text-slate-400">
+                    {t("haproxy.configRouteHint")}
+                  </p>
+                </div>
+              )}
 
               {error && (
                 <p role="alert" className="text-sm text-red-700">
