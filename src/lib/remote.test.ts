@@ -3,6 +3,7 @@ import type { Server } from "./inventory";
 import {
   defaultFileTransferPort,
   runAction,
+  runServerAction,
   splitServersByCredential,
 } from "./remote";
 
@@ -93,6 +94,43 @@ describe("runAction", () => {
     vi.stubGlobal("fetch", fetchMock);
 
     await runAction(7, 3, "csrf");
+
+    const init = fetchMock.mock.calls[0]?.[1] as RequestInit | undefined;
+    expect(JSON.parse(String(init?.body))).toEqual({ confirm: false });
+  });
+});
+
+describe("runServerAction", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  const stubRun = () =>
+    vi.fn(
+      async (_input: RequestInfo | URL, _init?: RequestInit) =>
+        new Response(
+          JSON.stringify({ exitCode: 0, output: "ok", timedOut: false }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        ),
+    );
+
+  it("invia confirm=true dopo la conferma", async () => {
+    const fetchMock = stubRun();
+    vi.stubGlobal("fetch", fetchMock);
+
+    await runServerAction(7, 3, "csrf", true);
+
+    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(String(url)).toContain("/api/servers/7/actions/3/run");
+    expect(JSON.parse(String(init?.body))).toEqual({ confirm: true });
+    expect(new Headers(init?.headers).get("Idempotency-Key")).toBeTruthy();
+  });
+
+  it("invia confirm=false per le azioni senza conferma", async () => {
+    const fetchMock = stubRun();
+    vi.stubGlobal("fetch", fetchMock);
+
+    await runServerAction(7, 3, "csrf");
 
     const init = fetchMock.mock.calls[0]?.[1] as RequestInit | undefined;
     expect(JSON.parse(String(init?.body))).toEqual({ confirm: false });
