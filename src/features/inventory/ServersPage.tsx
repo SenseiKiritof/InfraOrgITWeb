@@ -25,6 +25,7 @@ import type {
   FileTransferProtocol,
   ReachabilityResult,
   ReachabilityTest,
+  ServerActionButton,
   ServerCredential,
 } from "../../lib/remote";
 import {
@@ -34,9 +35,11 @@ import {
   getActionButtons,
   getCredentials,
   getGlobalReachability,
+  getServerActions,
   getServerReachability,
   resetHostKey,
   runAction,
+  runServerAction,
   runServerReachability,
 } from "../../lib/remote";
 import { useServerAccess } from "../../lib/useServerAccess";
@@ -1198,6 +1201,13 @@ export function ServerDetailPage() {
             csrfToken={csrf}
           />
         ))}
+      {isOperator && (
+        <ServerActionsSection
+          serverId={serverId}
+          serverName={server.data?.name ?? ""}
+          csrfToken={csrf}
+        />
+      )}
     </section>
   );
 }
@@ -1284,4 +1294,81 @@ function DeployActions({
 
 function optionalNumber(value: string | undefined): number | null {
   return value?.trim() ? Number(value) : null;
+}
+
+function ServerActionsSection({
+  serverId,
+  serverName,
+  csrfToken,
+}: {
+  serverId: number;
+  serverName: string;
+  csrfToken: string;
+}) {
+  const queryClient = useQueryClient();
+  const { t } = useI18n();
+  const actions = useQuery({
+    queryKey: ["server-actions", serverId],
+    queryFn: () => getServerActions(serverId),
+    retry: false,
+  });
+  const [result, setResult] = useState<CommandResult | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const run = async (button: ServerActionButton) => {
+    if (
+      button.requiresConfirmation &&
+      !window.confirm(
+        t("servers.runConfirm", { label: button.label, server: serverName }),
+      )
+    )
+      return;
+    setError(null);
+    setResult(null);
+    try {
+      setResult(
+        await runServerAction(
+          serverId,
+          button.id,
+          csrfToken,
+          button.requiresConfirmation,
+          button.requiresSudo,
+        ),
+      );
+      await queryClient.invalidateQueries({ queryKey: ["command-executions"] });
+    } catch (cause) {
+      setError(
+        cause instanceof Error ? cause.message : t("servers.executionFailed"),
+      );
+    }
+  };
+
+  if (!actions.data?.length) return null;
+
+  return (
+    <section className="rounded-lg border border-slate-200 bg-white p-4">
+      <h2 className="text-sm font-semibold uppercase tracking-wide text-slate-500">
+        {t("servers.serverActionsTitle")}
+      </h2>
+      <div className="mt-2 flex flex-wrap gap-2">
+        {actions.data.map((button) => (
+          <button
+            key={button.id}
+            type="button"
+            onClick={() => void run(button)}
+            className="rounded-md border border-transparent bg-slate-900 px-3 py-1.5 text-sm text-white"
+          >
+            {button.label}
+          </button>
+        ))}
+      </div>
+      {error && <p className="mt-2 text-sm text-red-700">{error}</p>}
+      {result && (
+        <pre className="mt-2 max-h-64 overflow-auto rounded bg-slate-900 p-2 text-xs text-slate-100">
+          {result.output || t("servers.noOutput")}
+          {result.timedOut ? "\n[timeout]" : ""}
+        </pre>
+      )}
+    </section>
+  );
 }

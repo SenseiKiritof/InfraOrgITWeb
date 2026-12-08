@@ -494,3 +494,87 @@ export function saveApplicationAction(
     csrfToken,
   );
 }
+
+export interface ServerActionConfig {
+  id: number;
+  label: string;
+  order: number;
+  commandTemplateId: number | null;
+  commandTemplateName: string | null;
+  customScript: string | null;
+  parameterValues: Record<string, string>;
+  requiresConfirmation: boolean;
+  requiresSudo: boolean;
+}
+
+export interface ServerActionButton {
+  id: number;
+  label: string;
+  order: number;
+  requiresConfirmation: boolean;
+  requiresSudo: boolean;
+}
+
+export function getServerActions(
+  serverId: number,
+): Promise<ServerActionButton[]> {
+  return apiFetch<ServerActionButton[]>(`/api/servers/${serverId}/actions`);
+}
+
+export function getServerActionConfigs(): Promise<ServerActionConfig[]> {
+  return apiFetch<ServerActionConfig[]>("/api/server-actions");
+}
+
+export function saveServerAction(
+  id: number | null,
+  body: {
+    label: string;
+    order: number;
+    commandTemplateId: number | null;
+    customScript: string | null;
+    parameterValues: Record<string, string>;
+    requiresConfirmation: boolean;
+    requiresSudo: boolean;
+  },
+  csrfToken: string,
+): Promise<unknown> {
+  return apiFetch(
+    id === null ? "/api/server-actions" : `/api/server-actions/${id}`,
+    { method: id === null ? "POST" : "PUT", body: JSON.stringify(body) },
+    csrfToken,
+  );
+}
+
+export async function runServerAction(
+  serverId: number,
+  actionId: number,
+  csrfToken: string,
+  confirm = false,
+  requiresSudo = false,
+): Promise<CommandResult> {
+  const idempotencyKey = actionIdempotencyKey();
+  if (!requiresSudo && isDesktopRemoteAvailable()) {
+    const transport = await resolveDesktopRemote(serverId, "actions");
+    if (transport === "client") {
+      const intent = await apiFetch<ApplicationActionIntent>(
+        `/api/servers/${serverId}/actions/${actionId}/intent`,
+        {
+          method: "POST",
+          headers: { "Idempotency-Key": idempotencyKey },
+          body: JSON.stringify({ confirm }),
+        },
+        csrfToken,
+      );
+      return runDesktopAction(intent);
+    }
+  }
+  return apiFetch<CommandResult>(
+    `/api/servers/${serverId}/actions/${actionId}/run`,
+    {
+      method: "POST",
+      headers: { "Idempotency-Key": idempotencyKey },
+      body: JSON.stringify({ confirm }),
+    },
+    csrfToken,
+  );
+}
