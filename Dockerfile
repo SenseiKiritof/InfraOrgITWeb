@@ -12,6 +12,8 @@ RUN yarn build
 
 FROM caddy:2-alpine
 
+RUN apk upgrade --no-cache
+
 ARG APP_VERSION=dev
 LABEL org.opencontainers.image.title="InfraOrgIT Web" \
       org.opencontainers.image.description="SPA InfraOrgIT servita da Caddy" \
