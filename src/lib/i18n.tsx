@@ -1098,6 +1098,9 @@ const it = {
   "console.reconnect": "Riconnetti",
   "console.minimizeHint": "Chiudi il pannello e lascia la sessione nella barra",
   "console.minimize": "Riduci",
+  "console.close": "Chiudi console",
+  "console.closeHint":
+    "Chiude la console; la sessione tmux resta attiva e si riaggancia riaprendo.",
   "console.restore": "Ripristina console",
   "console.terminal": "Terminale SSH",
   "console.storageError": "Impossibile salvare le console nel browser.",
@@ -2677,6 +2680,9 @@ const en: Record<TranslationKey, string> = {
   "console.reconnect": "Reconnect",
   "console.minimizeHint": "Close the panel and leave the session in the bar",
   "console.minimize": "Minimize",
+  "console.close": "Close console",
+  "console.closeHint":
+    "Closes the console; the tmux session stays alive and reattaches when reopened.",
   "console.restore": "Restore console",
   "console.terminal": "SSH terminal",
   "console.storageError": "Cannot save consoles in the browser.",
