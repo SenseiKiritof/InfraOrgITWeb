@@ -2,8 +2,12 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "./api";
 import {
   applyHaproxyRaw,
+  createHaproxyInstance,
+  deleteHaproxyInstance,
   deleteHaproxyRoute,
+  getHaproxyDiscovery,
   isConfigurationDrift,
+  runHaproxyDiscovery,
   setHaproxyServerState,
   updateHaproxyRoute,
 } from "./haproxy";
@@ -185,5 +189,95 @@ describe("HAProxy server actions", () => {
       server: "web01",
       action: "check-on",
     });
+  });
+});
+
+describe("HAProxy discovery and instance lifecycle", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  const jsonStub = (body: unknown) =>
+    vi.fn(
+      async (_input: RequestInfo | URL, _init?: RequestInit) =>
+        new Response(JSON.stringify(body), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        }),
+    );
+
+  it("reads the discovery candidates", async () => {
+    const fetchMock = jsonStub([]);
+    vi.stubGlobal("fetch", fetchMock);
+
+    await getHaproxyDiscovery();
+
+    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(String(url)).toBe("/api/haproxy/discovery");
+    expect(init.method ?? "GET").toBe("GET");
+  });
+
+  it("runs discovery for every server without a serverId query", async () => {
+    const fetchMock = jsonStub({ started: true });
+    vi.stubGlobal("fetch", fetchMock);
+
+    await runHaproxyDiscovery(null, "csrf");
+
+    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(String(url)).toBe("/api/haproxy/discovery/run");
+    expect(init.method).toBe("POST");
+  });
+
+  it("runs discovery for one server with the serverId query", async () => {
+    const fetchMock = jsonStub({ started: true });
+    vi.stubGlobal("fetch", fetchMock);
+
+    await runHaproxyDiscovery(12, "csrf");
+
+    const [url] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(String(url)).toBe("/api/haproxy/discovery/run?serverId=12");
+  });
+
+  it("creates an instance with the settings payload", async () => {
+    const fetchMock = jsonStub(null);
+    vi.stubGlobal("fetch", fetchMock);
+
+    await createHaproxyInstance(
+      {
+        serverId: 3,
+        name: "haproxy-3",
+        baseUrl: "https://127.0.0.1:5555",
+        transport: "SshForward",
+        apiHost: "127.0.0.1",
+        apiPort: 5555,
+        apiVersion: "auto",
+        username: "",
+        statsUsername: "",
+        statsBaseUrl: "",
+        caPem: "",
+        allowSelfSigned: false,
+        serverApplicationId: null,
+        clusterId: null,
+      },
+      "csrf",
+    );
+
+    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(String(url)).toBe("/api/haproxy/instances");
+    expect(init.method).toBe("POST");
+    expect(JSON.parse(String(init.body))).toEqual(
+      expect.objectContaining({ serverId: 3, name: "haproxy-3" }),
+    );
+  });
+
+  it("deletes an instance", async () => {
+    const fetchMock = jsonStub(null);
+    vi.stubGlobal("fetch", fetchMock);
+
+    await deleteHaproxyInstance(4, "csrf");
+
+    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(String(url)).toBe("/api/haproxy/instances/4");
+    expect(init.method).toBe("DELETE");
   });
 });

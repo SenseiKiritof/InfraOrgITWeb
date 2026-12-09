@@ -9,10 +9,16 @@ import {
 } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { HaproxyInstance, HaproxyServer } from "../../lib/haproxy";
+import type {
+  HaproxyDiscoveryItem,
+  HaproxyInstance,
+  HaproxyServer,
+} from "../../lib/haproxy";
 import {
+  getHaproxyDiscovery,
   getHaproxyInstances,
   getHaproxyServers,
+  setHaproxyMonitoring,
   setHaproxyServerState,
 } from "../../lib/haproxy";
 import { LanguageProvider } from "../../lib/i18n";
@@ -26,6 +32,7 @@ vi.mock("../../lib/useServerAccess", () => ({
   useServerAccess: () => ({
     data: { adminEnvironmentIds: [1], operatorEnvironmentIds: [1] },
   }),
+  useIsSystemAdmin: () => true,
 }));
 
 vi.mock("../../lib/haproxy", async (importOriginal) => {
@@ -58,6 +65,9 @@ vi.mock("../../lib/haproxy", async (importOriginal) => {
     })),
     getHaproxyCertificates: vi.fn(async () => []),
     getHaproxyDeployments: vi.fn(async () => []),
+    getHaproxyDiscovery: vi.fn(async () => []),
+    runHaproxyDiscovery: vi.fn(async () => ({ started: true })),
+    setHaproxyMonitoring: vi.fn(async () => undefined),
     setHaproxyServerState: vi.fn(async () => undefined),
     refreshHaproxyInstance: vi.fn(async () => undefined),
     uploadHaproxyCertificate: vi.fn(),
@@ -84,6 +94,7 @@ const instance: HaproxyInstance = {
   apiVersion: "v3",
   effectiveApiVersion: "v3",
   monitoringChoice: "Enabled",
+  monitoringChangedAt: null,
   discoveryStatus: "Ready",
   detectedVersion: "2.9",
   detectedConfigPath: "/etc/haproxy/haproxy.cfg",
@@ -205,5 +216,51 @@ describe("HaproxyPage server actions", () => {
       name: "check-on",
     }) as HTMLOptionElement;
     expect(option.disabled).toBe(true);
+  });
+});
+
+const discoveredItem: HaproxyDiscoveryItem = {
+  id: 9,
+  serverId: 2,
+  serverName: "lb-main",
+  providerEnvironmentId: 1,
+  environmentLabel: "Prod",
+  name: "haproxy-nuovo",
+  baseUrl: "https://lb-main:9000",
+  transport: "Direct",
+  apiVersion: "v3",
+  monitoringChoice: "Undecided",
+  discoveryStatus: "Found",
+  detectedVersion: "2.9",
+  detectedConfigPath: null,
+  lastSeenAt: null,
+  monitoringChangedAt: null,
+};
+
+describe("HaproxyPage discovery panel", () => {
+  beforeEach(() => {
+    vi.mocked(getHaproxyInstances).mockResolvedValue([]);
+    vi.mocked(getHaproxyDiscovery).mockResolvedValue([discoveredItem]);
+  });
+
+  afterEach(() => {
+    cleanup();
+    vi.clearAllMocks();
+    vi.restoreAllMocks();
+  });
+
+  it("shows the pending banner and enables a candidate from the panel", async () => {
+    renderPage();
+
+    expect(await screen.findByText("1 istanze rilevate")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Rilevati" }));
+    expect(await screen.findByText("haproxy-nuovo")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Abilita" }));
+
+    await waitFor(() =>
+      expect(setHaproxyMonitoring).toHaveBeenCalledWith(9, "Enabled", "csrf"),
+    );
   });
 });
