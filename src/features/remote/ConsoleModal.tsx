@@ -92,6 +92,8 @@ export function ConsoleModal({
         'ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace',
       fontSize: 12,
       scrollback: 5000,
+      // Su macOS tmux cattura il mouse: Opzione+drag forza la selezione locale.
+      macOptionClickForcesSelection: true,
       theme: {
         background: "#020617",
         foreground: "#e2e8f0",
