@@ -8,6 +8,7 @@ import {
   type HaproxyDeployment,
   type HaproxyInstance,
   type HaproxyRoute,
+  isConfigurationDrift,
   updateHaproxyRoute,
 } from "../../lib/haproxy";
 import { type TranslationKey, useI18n } from "../../lib/i18n";
@@ -269,9 +270,14 @@ export function HaproxyConfigModal({
       setResult(applied);
       onApplied();
     } catch (cause) {
-      setError(
-        cause instanceof Error ? cause.message : t("haproxy.configFailed"),
-      );
+      if (isConfigurationDrift(cause)) {
+        setError(t("haproxy.configurationDrift"));
+        onApplied();
+      } else {
+        setError(
+          cause instanceof Error ? cause.message : t("haproxy.configFailed"),
+        );
+      }
     } finally {
       setBusy(false);
     }

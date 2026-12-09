@@ -1,7 +1,11 @@
-import { apiFetch } from "./api";
+import { ApiError, apiFetch } from "./api";
 
 function configHeaders(version: number | null): HeadersInit {
   return version === null ? {} : { "If-Match": String(version) };
+}
+
+export function isConfigurationDrift(cause: unknown): boolean {
+  return cause instanceof ApiError && cause.code === "configuration_drift";
 }
 
 export type HaproxyMonitoringChoice = "Undecided" | "Enabled" | "Disabled";

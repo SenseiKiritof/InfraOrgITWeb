@@ -25,6 +25,7 @@ import {
   getHaproxyMetrics,
   getHaproxyMetricsSeries,
   getHaproxyProtocol,
+  getHaproxyRaw,
   getHaproxyRoutes,
   getHaproxyServers,
   type HaproxyConfiguration,
@@ -33,6 +34,7 @@ import {
   type HaproxyRoute,
   type HaproxyServer,
   type HaproxyServerAction,
+  isConfigurationDrift,
   refreshHaproxyInstance,
   replaceHaproxyCertificate,
   setHaproxyServerState,
@@ -199,19 +201,27 @@ export function HaproxyPage() {
     setBusy(true);
     setMessage(null);
     try {
+      const raw = await getHaproxyRaw(selected.id);
       await deleteHaproxyRoute(
         selected.id,
         row.id,
         csrf,
-        selected.configurationVersion,
+        raw.configurationVersion,
       );
       void queryClient.invalidateQueries({ queryKey: ["haproxy"] });
       void refreshHaproxyInstance(selected.id, csrf).catch(() => undefined);
       setMessage(t("haproxy.routeDeleteOk"));
     } catch (cause) {
-      setMessage(
-        cause instanceof Error ? cause.message : t("haproxy.routeDeleteFailed"),
-      );
+      if (isConfigurationDrift(cause)) {
+        setMessage(t("haproxy.configurationDrift"));
+        void queryClient.invalidateQueries({ queryKey: ["haproxy"] });
+      } else {
+        setMessage(
+          cause instanceof Error
+            ? cause.message
+            : t("haproxy.routeDeleteFailed"),
+        );
+      }
     } finally {
       setBusy(false);
     }
@@ -621,7 +631,7 @@ export function HaproxyPage() {
   const groupSelected = (rows: HaproxyServer[]) =>
     rows.length > 0 && rows.every((row) => selectedServers.has(serverKey(row)));
   const bulkServerAction = async (action: "ready" | "drain" | "maint") => {
-    if (!selected || visibleSelected.length === 0) return;
+    if (!selected || !canOperate || visibleSelected.length === 0) return;
     if (
       !window.confirm(
         visibleSelected.length === 1
@@ -1550,7 +1560,12 @@ export function HaproxyPage() {
                     <button
                       key={action}
                       type="button"
-                      disabled={busy || selectedServers.size === 0}
+                      disabled={
+                        busy || !canOperate || selectedServers.size === 0
+                      }
+                      title={
+                        canOperate ? undefined : t("haproxy.actionNotAllowed")
+                      }
                       onClick={() => void bulkServerAction(action)}
                       className="rounded border border-slate-300 px-2 py-0.5 text-[10px] uppercase disabled:opacity-40"
                     >
