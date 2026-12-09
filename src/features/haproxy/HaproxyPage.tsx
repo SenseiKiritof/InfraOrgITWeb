@@ -32,6 +32,7 @@ import {
   type HaproxyMetricPoint,
   type HaproxyRoute,
   type HaproxyServer,
+  type HaproxyServerAction,
   refreshHaproxyInstance,
   replaceHaproxyCertificate,
   setHaproxyServerState,
@@ -171,6 +172,15 @@ export function HaproxyPage() {
       (access.data?.adminEnvironmentIds ?? []).includes(
         selected.providerEnvironmentId,
       ),
+  );
+  const canOperate = Boolean(
+    selected &&
+      (access.data?.operatorEnvironmentIds ?? []).includes(
+        selected.providerEnvironmentId,
+      ),
+  );
+  const statsAvailable = Boolean(
+    selected && (selected.apiVersion === "stats" || selected.statsBaseUrl),
   );
   const handleConfigApplied = () => {
     void queryClient.invalidateQueries({ queryKey: ["haproxy"] });
@@ -341,15 +351,16 @@ export function HaproxyPage() {
   const serverAction = async (
     backend: string,
     server: string,
-    action: "ready" | "drain" | "maint",
+    action: HaproxyServerAction,
   ) => {
     if (!selected) return;
-    if (
-      !window.confirm(
-        t("haproxy.serverActionConfirm", { action, server, backend }),
-      )
-    )
-      return;
+    const confirmKey: TranslationKey =
+      action === "shutdown"
+        ? "haproxy.shutdownConfirm"
+        : action === "force-down"
+          ? "haproxy.forceDownConfirm"
+          : "haproxy.serverActionConfirm";
+    if (!window.confirm(t(confirmKey, { action, server, backend }))) return;
     setBusy(true);
     setMessage(null);
     try {
@@ -2264,27 +2275,81 @@ export function HaproxyPage() {
                                     {rate?.h5xx ?? "—"}
                                   </td>
                                   <td className="px-2 py-1">
-                                    <span className="flex flex-wrap gap-1">
-                                      {(
-                                        ["ready", "drain", "maint"] as const
-                                      ).map((action) => (
-                                        <button
-                                          key={action}
-                                          type="button"
-                                          disabled={busy}
-                                          onClick={() =>
-                                            void serverAction(
-                                              row.backend,
-                                              row.server,
-                                              action,
-                                            )
-                                          }
-                                          className="rounded border border-slate-300 px-1.5 py-0.5 text-[10px] uppercase disabled:opacity-50"
+                                    <select
+                                      value=""
+                                      aria-label={t("haproxy.serverActions")}
+                                      disabled={busy || !canOperate}
+                                      title={
+                                        canOperate
+                                          ? undefined
+                                          : t("haproxy.actionNotAllowed")
+                                      }
+                                      onChange={(event) => {
+                                        const value = event.target.value;
+                                        if (value)
+                                          void serverAction(
+                                            row.backend,
+                                            row.server,
+                                            value as HaproxyServerAction,
+                                          );
+                                      }}
+                                      className="rounded border border-slate-300 px-1.5 py-0.5 text-[10px] disabled:opacity-50"
+                                    >
+                                      <option value="">
+                                        {t("haproxy.serverActions")}
+                                      </option>
+                                      <optgroup
+                                        label={t("haproxy.actionState")}
+                                      >
+                                        <option value="ready">ready</option>
+                                        <option value="drain">drain</option>
+                                        <option value="maint">maint</option>
+                                      </optgroup>
+                                      <optgroup
+                                        label={t("haproxy.actionCheck")}
+                                      >
+                                        <option
+                                          value="check-on"
+                                          disabled={!statsAvailable}
                                         >
-                                          {action}
-                                        </button>
-                                      ))}
-                                    </span>
+                                          check-on
+                                        </option>
+                                        <option
+                                          value="check-off"
+                                          disabled={!statsAvailable}
+                                        >
+                                          check-off
+                                        </option>
+                                      </optgroup>
+                                      <optgroup
+                                        label={t("haproxy.actionForce")}
+                                      >
+                                        <option
+                                          value="force-up"
+                                          disabled={!statsAvailable}
+                                        >
+                                          force-up
+                                        </option>
+                                        <option
+                                          value="force-nolb"
+                                          disabled={!statsAvailable}
+                                        >
+                                          force-nolb
+                                        </option>
+                                        <option
+                                          value="force-down"
+                                          disabled={!statsAvailable}
+                                        >
+                                          force-down
+                                        </option>
+                                      </optgroup>
+                                      <option
+                                        value="shutdown"
+                                        disabled={!statsAvailable}
+                                      >
+                                        shutdown
+                                      </option>
+                                    </select>
                                   </td>
                                 </tr>
                               );

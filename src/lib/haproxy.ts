@@ -263,11 +263,22 @@ export function getHaproxyProtocol(
   );
 }
 
+export type HaproxyServerAction =
+  | "ready"
+  | "drain"
+  | "maint"
+  | "check-on"
+  | "check-off"
+  | "force-up"
+  | "force-nolb"
+  | "force-down"
+  | "shutdown";
+
 export function setHaproxyServerState(
   id: number,
   backend: string,
   server: string,
-  action: "ready" | "drain" | "maint",
+  action: HaproxyServerAction,
   csrfToken: string,
 ): Promise<void> {
   return apiFetch<void>(
