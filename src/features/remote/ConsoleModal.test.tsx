@@ -14,6 +14,7 @@ const terminalMock = vi.hoisted(() => ({
   data: null as ((value: string) => void) | null,
   resize: null as ((size: { cols: number; rows: number }) => void) | null,
   written: [] as Uint8Array[],
+  options: null as Record<string, unknown> | null,
   focus: vi.fn(),
   scrollToBottom: vi.fn(),
 }));
@@ -22,6 +23,9 @@ vi.mock("@xterm/xterm", () => ({
   Terminal: class {
     cols = 100;
     rows = 30;
+    constructor(options: Record<string, unknown>) {
+      terminalMock.options = options;
+    }
     open = vi.fn();
     loadAddon = vi.fn();
     focus = terminalMock.focus;
@@ -77,6 +81,7 @@ describe("ConsoleModal", () => {
     terminalMock.data = null;
     terminalMock.resize = null;
     terminalMock.written = [];
+    terminalMock.options = null;
     terminalMock.focus.mockClear();
     vi.stubGlobal(
       "ResizeObserver",
@@ -156,6 +161,11 @@ describe("ConsoleModal", () => {
     );
 
     expect(onSessionId).toHaveBeenCalledWith("session-1");
+  });
+
+  it("abilita Opzione+drag per la selezione locale su macOS", () => {
+    renderConsole();
+    expect(terminalMock.options?.macOptionClickForcesSelection).toBe(true);
   });
 
   it("dà il focus al terminale attivo", () => {
