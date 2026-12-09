@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { ApiError } from "./api";
 import {
   applyHaproxyRaw,
+  isConfigurationDrift,
   setHaproxyServerState,
   updateHaproxyRoute,
 } from "./haproxy";
@@ -48,6 +50,24 @@ describe("HAProxy configuration writes", () => {
     const second = fetchMock.mock.calls[1] as [string, RequestInit];
     expect(new Headers(first[1].headers).get("If-Match")).toBe("5");
     expect(new Headers(second[1].headers).get("If-Match")).toBeNull();
+  });
+});
+
+describe("isConfigurationDrift", () => {
+  it("is true for a 409 configuration_drift ApiError", () => {
+    expect(
+      isConfigurationDrift(
+        new ApiError(409, "configuration_drift", "version mismatch"),
+      ),
+    ).toBe(true);
+  });
+
+  it("is false for other codes and generic errors", () => {
+    expect(
+      isConfigurationDrift(new ApiError(409, "conflict", "conflict")),
+    ).toBe(false);
+    expect(isConfigurationDrift(new Error("configuration_drift"))).toBe(false);
+    expect(isConfigurationDrift(null)).toBe(false);
   });
 });
 

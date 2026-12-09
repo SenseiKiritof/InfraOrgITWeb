@@ -1,5 +1,9 @@
 import { useMemo, useState } from "react";
-import { applyHaproxyRaw, validateHaproxyRaw } from "../../lib/haproxy";
+import {
+  applyHaproxyRaw,
+  isConfigurationDrift,
+  validateHaproxyRaw,
+} from "../../lib/haproxy";
 import { useI18n } from "../../lib/i18n";
 import { diffRawLines } from "./rawDiff";
 
@@ -78,9 +82,14 @@ export function HaproxyRawEditorModal({
       onApplied();
       onClose();
     } catch (cause) {
-      setError(
-        cause instanceof Error ? cause.message : t("haproxy.rawApplyFailed"),
-      );
+      if (isConfigurationDrift(cause)) {
+        setError(t("haproxy.configurationDrift"));
+        onApplied();
+      } else {
+        setError(
+          cause instanceof Error ? cause.message : t("haproxy.rawApplyFailed"),
+        );
+      }
       setBusy(false);
     }
   };

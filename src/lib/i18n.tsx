@@ -795,6 +795,8 @@ const it = {
   "haproxy.actionForce": "Forza",
   "haproxy.actionNotAllowed":
     "Serve ServerOperator o ServerAdmin sull'ambiente.",
+  "haproxy.configurationDrift":
+    "La configurazione HAProxy è cambiata. Ricarica i dati e riprova.",
   "haproxy.viaSsh": "via SSH",
   "haproxy.allProxies": "Tutti i proxy",
   "haproxy.monitoredProxies": "Proxy monitorati",
@@ -2392,6 +2394,8 @@ const en: Record<TranslationKey, string> = {
   "haproxy.actionForce": "Force",
   "haproxy.actionNotAllowed":
     "ServerOperator or ServerAdmin on the environment is required.",
+  "haproxy.configurationDrift":
+    "The HAProxy configuration changed. Reload the data and try again.",
   "haproxy.viaSsh": "via SSH",
   "haproxy.allProxies": "All proxies",
   "haproxy.monitoredProxies": "Monitored proxies",
