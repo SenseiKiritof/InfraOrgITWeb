@@ -33,6 +33,7 @@ const instance: HaproxyInstance = {
   apiVersion: "v3",
   effectiveApiVersion: "v3",
   monitoringChoice: "Enabled",
+  monitoringChangedAt: null,
   discoveryStatus: "Ready",
   detectedVersion: "2.9",
   detectedConfigPath: "/etc/haproxy/haproxy.cfg",

@@ -16,6 +16,42 @@ export type HaproxyDiscoveryStatus =
   | "Unreachable"
   | "Ready";
 
+/**
+ * A discovered candidate whose monitoring choice was never answered: still
+ * `Undecided` with no recorded change. "Non ora" sets `Disabled`, so the
+ * prompt is not shown again.
+ */
+export function isHaproxyMonitoringPending(
+  candidate: Pick<
+    HaproxyDiscoveryItem,
+    "monitoringChoice" | "monitoringChangedAt"
+  >,
+): boolean {
+  return (
+    candidate.monitoringChoice === "Undecided" &&
+    candidate.monitoringChangedAt === null
+  );
+}
+
+/** Candidate returned by `GET /api/haproxy/discovery`. */
+export interface HaproxyDiscoveryItem {
+  id: number;
+  serverId: number;
+  serverName: string;
+  providerEnvironmentId: number;
+  environmentLabel: string;
+  name: string;
+  baseUrl: string;
+  transport: string;
+  apiVersion: string;
+  monitoringChoice: HaproxyMonitoringChoice;
+  discoveryStatus: HaproxyDiscoveryStatus;
+  detectedVersion: string | null;
+  detectedConfigPath: string | null;
+  lastSeenAt: string | null;
+  monitoringChangedAt: string | null;
+}
+
 export interface HaproxyInstance {
   id: number;
   serverId: number;
@@ -33,6 +69,7 @@ export interface HaproxyInstance {
   apiVersion: string;
   effectiveApiVersion: string | null;
   monitoringChoice: HaproxyMonitoringChoice;
+  monitoringChangedAt: string | null;
   discoveryStatus: HaproxyDiscoveryStatus;
   detectedVersion: string | null;
   detectedConfigPath: string | null;
@@ -404,12 +441,44 @@ export function setHaproxyMonitoring(
 }
 
 export function runHaproxyDiscovery(
-  serverId: number,
+  serverId: number | null,
   csrfToken: string,
 ): Promise<{ started: boolean }> {
+  const query = serverId === null ? "" : `?serverId=${serverId}`;
   return apiFetch<{ started: boolean }>(
-    `/api/haproxy/discovery/run?serverId=${serverId}`,
+    `/api/haproxy/discovery/run${query}`,
     { method: "POST" },
+    csrfToken,
+  );
+}
+
+/** Candidates found by discovery, already filtered by the backend. */
+export function getHaproxyDiscovery(): Promise<HaproxyDiscoveryItem[]> {
+  return apiFetch<HaproxyDiscoveryItem[]>("/api/haproxy/discovery");
+}
+
+export interface HaproxyInstanceCreate extends HaproxySettings {
+  serverId: number;
+}
+
+export function createHaproxyInstance(
+  input: HaproxyInstanceCreate,
+  csrfToken: string,
+): Promise<void> {
+  return apiFetch<void>(
+    "/api/haproxy/instances",
+    { method: "POST", body: JSON.stringify(input) },
+    csrfToken,
+  );
+}
+
+export function deleteHaproxyInstance(
+  id: number,
+  csrfToken: string,
+): Promise<void> {
+  return apiFetch<void>(
+    `/api/haproxy/instances/${id}`,
+    { method: "DELETE" },
     csrfToken,
   );
 }
