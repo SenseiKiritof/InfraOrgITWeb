@@ -673,6 +673,8 @@ const it = {
   "haproxy.configure": "Configura",
   "haproxy.name": "Nome",
   "haproxy.transport": "Trasporto",
+  "haproxy.transportUnsupported":
+    "Trasporto non supportato: scegli Direct o SshForward.",
   "haproxy.baseUrl": "Base URL",
   "haproxy.apiVersion": "Versione API",
   "haproxy.apiHost": "Host API",
@@ -769,6 +771,10 @@ const it = {
     "Eliminare la rotta {host}{path}? La configurazione HAProxy verrà aggiornata.",
   "haproxy.routeDeleteOk": "Rotta eliminata.",
   "haproxy.routeDeleteFailed": "Eliminazione della rotta non riuscita.",
+  "haproxy.serverActionConfirm":
+    'Applicare "{action}" al server {server} ({backend})?',
+  "haproxy.bulkActionConfirm": 'Applicare "{action}" a {count} server?',
+  "haproxy.bulkActionConfirmOne": 'Applicare "{action}" a 1 server?',
   "haproxy.cluster": "Cluster",
   "haproxy.noCluster": "Nessun cluster",
   "haproxy.clusterNamePrompt": "Nome del nuovo cluster",
@@ -2252,6 +2258,8 @@ const en: Record<TranslationKey, string> = {
   "haproxy.configure": "Configure",
   "haproxy.name": "Name",
   "haproxy.transport": "Transport",
+  "haproxy.transportUnsupported":
+    "Unsupported transport: choose Direct or SshForward.",
   "haproxy.baseUrl": "Base URL",
   "haproxy.apiVersion": "API version",
   "haproxy.apiHost": "API host",
@@ -2348,6 +2356,10 @@ const en: Record<TranslationKey, string> = {
     "Delete route {host}{path}? The HAProxy configuration will be updated.",
   "haproxy.routeDeleteOk": "Route deleted.",
   "haproxy.routeDeleteFailed": "Route deletion failed.",
+  "haproxy.serverActionConfirm":
+    'Apply "{action}" to server {server} ({backend})?',
+  "haproxy.bulkActionConfirm": 'Apply "{action}" to {count} servers?',
+  "haproxy.bulkActionConfirmOne": 'Apply "{action}" to 1 server?',
   "haproxy.cluster": "Cluster",
   "haproxy.noCluster": "No cluster",
   "haproxy.clusterNamePrompt": "New cluster name",

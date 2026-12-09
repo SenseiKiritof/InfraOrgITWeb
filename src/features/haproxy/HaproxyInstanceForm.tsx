@@ -50,6 +50,8 @@ export function HaproxyInstanceForm({
   const [clearPassword, setClearPassword] = useState(false);
   const [clearStatsPassword, setClearStatsPassword] = useState(false);
   const statsOnly = apiVersion === "stats";
+  const transportSupported =
+    instance.transport === "Direct" || instance.transport === "SshForward";
   const clusters = useQuery({
     queryKey: ["haproxy", "clusters"],
     queryFn: getHaproxyClusters,
@@ -89,7 +91,7 @@ export function HaproxyInstanceForm({
         {
           name,
           baseUrl,
-          transport,
+          transport: transport as "Direct" | "SshForward",
           apiHost,
           apiPort: Number(apiPort) || 0,
           apiVersion,
@@ -203,14 +205,22 @@ export function HaproxyInstanceForm({
           {t("haproxy.transport")}
           <select
             value={transport}
-            onChange={(event) =>
-              setTransport(event.target.value as typeof transport)
-            }
+            onChange={(event) => setTransport(event.target.value)}
             className="rounded border border-slate-300 px-2 py-1 text-sm text-slate-900"
           >
+            {!transportSupported && (
+              <option value={transport} disabled>
+                {transport}
+              </option>
+            )}
             <option value="SshForward">SshForward</option>
             <option value="Direct">Direct</option>
           </select>
+          {!transportSupported && (
+            <span className="text-[11px] text-amber-600">
+              {t("haproxy.transportUnsupported")}
+            </span>
+          )}
         </label>
         <label className="flex flex-col gap-1 text-xs text-slate-500">
           {t("haproxy.cluster")}

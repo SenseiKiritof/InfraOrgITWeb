@@ -28,6 +28,7 @@ function renderModal(
         instanceName="lb1"
         initialRaw={"global\n  daemon"}
         csrf="csrf"
+        configurationVersion={null}
         onClose={onClose}
         onApplied={onApplied}
         {...props}

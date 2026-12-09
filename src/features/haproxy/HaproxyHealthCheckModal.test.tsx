@@ -21,6 +21,7 @@ function renderModal(
         backend="be_main"
         current={{ type: "none" }}
         csrf="csrf"
+        configurationVersion={null}
         onClose={onClose}
         onApplied={onApplied}
         {...props}
