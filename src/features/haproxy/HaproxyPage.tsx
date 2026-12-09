@@ -52,8 +52,10 @@ import {
   useI18n,
 } from "../../lib/i18n";
 import { useServerAccess } from "../../lib/useServerAccess";
+import { summarizeBulkAction } from "./bulkSummary";
 import { HaproxyConfigModal } from "./HaproxyConfigModal";
 import { HaproxyConfigurationPanel } from "./HaproxyConfigurationPanel";
+import { HaproxyServerActionSelect } from "./HaproxyServerActionSelect";
 
 const emptyConfiguration: HaproxyConfiguration = {
   raw: "",
@@ -377,12 +379,12 @@ export function HaproxyPage() {
       await setHaproxyServerState(selected.id, backend, server, action, csrf);
       await servers.refetch();
       await live.refetch();
-      setMessage(t("haproxy.serverActionOk"));
+      setMessage(t("haproxy.serverActionOkFor", { server }));
     } catch (cause) {
       setMessage(
         cause instanceof Error
           ? cause.message
-          : t("haproxy.serverActionFailed"),
+          : t("haproxy.serverActionFailedFor", { server }),
       );
     } finally {
       setBusy(false);
@@ -645,7 +647,7 @@ export function HaproxyPage() {
       return;
     setBusy(true);
     setMessage(null);
-    let failed = 0;
+    const failedServers: string[] = [];
     try {
       for (const row of visibleSelected) {
         try {
@@ -657,18 +659,23 @@ export function HaproxyPage() {
             csrf,
           );
         } catch {
-          failed += 1;
+          failedServers.push(row.server);
         }
       }
       await servers.refetch();
       await live.refetch();
       setSelectedServers(new Set());
+      const summary = summarizeBulkAction(
+        visibleSelected.length,
+        failedServers,
+      );
       setMessage(
-        failed === 0
+        summary.allOk
           ? t("haproxy.bulkActionOk", { count: visibleSelected.length })
           : t("haproxy.bulkActionPartial", {
-              failed,
-              count: visibleSelected.length,
+              ok: summary.ok,
+              failed: summary.failed,
+              servers: summary.servers,
             }),
       );
     } finally {
@@ -2290,81 +2297,20 @@ export function HaproxyPage() {
                                     {rate?.h5xx ?? "—"}
                                   </td>
                                   <td className="px-2 py-1">
-                                    <select
-                                      value=""
-                                      aria-label={t("haproxy.serverActions")}
-                                      disabled={busy || !canOperate}
-                                      title={
-                                        canOperate
-                                          ? undefined
-                                          : t("haproxy.actionNotAllowed")
+                                    <HaproxyServerActionSelect
+                                      backend={row.backend}
+                                      server={row.server}
+                                      statsAvailable={statsAvailable}
+                                      canOperate={canOperate}
+                                      busy={busy}
+                                      onAction={(backend, server, action) =>
+                                        void serverAction(
+                                          backend,
+                                          server,
+                                          action,
+                                        )
                                       }
-                                      onChange={(event) => {
-                                        const value = event.target.value;
-                                        if (value)
-                                          void serverAction(
-                                            row.backend,
-                                            row.server,
-                                            value as HaproxyServerAction,
-                                          );
-                                      }}
-                                      className="rounded border border-slate-300 px-1.5 py-0.5 text-[10px] disabled:opacity-50"
-                                    >
-                                      <option value="">
-                                        {t("haproxy.serverActions")}
-                                      </option>
-                                      <optgroup
-                                        label={t("haproxy.actionState")}
-                                      >
-                                        <option value="ready">ready</option>
-                                        <option value="drain">drain</option>
-                                        <option value="maint">maint</option>
-                                      </optgroup>
-                                      <optgroup
-                                        label={t("haproxy.actionCheck")}
-                                      >
-                                        <option
-                                          value="check-on"
-                                          disabled={!statsAvailable}
-                                        >
-                                          check-on
-                                        </option>
-                                        <option
-                                          value="check-off"
-                                          disabled={!statsAvailable}
-                                        >
-                                          check-off
-                                        </option>
-                                      </optgroup>
-                                      <optgroup
-                                        label={t("haproxy.actionForce")}
-                                      >
-                                        <option
-                                          value="force-up"
-                                          disabled={!statsAvailable}
-                                        >
-                                          force-up
-                                        </option>
-                                        <option
-                                          value="force-nolb"
-                                          disabled={!statsAvailable}
-                                        >
-                                          force-nolb
-                                        </option>
-                                        <option
-                                          value="force-down"
-                                          disabled={!statsAvailable}
-                                        >
-                                          force-down
-                                        </option>
-                                      </optgroup>
-                                      <option
-                                        value="shutdown"
-                                        disabled={!statsAvailable}
-                                      >
-                                        shutdown
-                                      </option>
-                                    </select>
+                                    />
                                   </td>
                                 </tr>
                               );
