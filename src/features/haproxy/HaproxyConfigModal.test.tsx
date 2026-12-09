@@ -303,12 +303,24 @@ describe("HaproxyConfigModal", () => {
       expect(screen.getByText("Configuration applied")).toBeTruthy(),
     );
     const call = vi.mocked(fetch).mock.calls[0];
-    expect(String(call[0])).toBe("/api/haproxy/instances/5/routes/1");
+    expect(String(call[0])).toBe("/api/haproxy/instances/5/routes");
     expect(call[1]?.method).toBe("PUT");
     expect(JSON.parse(String(call[1]?.body))).toEqual({
-      host: "new.example.com",
-      path: "/api",
-      backendName: "be_other",
+      key: {
+        frontend: "fe_main",
+        bind: ":443",
+        mode: "http",
+        host: "app.example.com",
+        path: "/",
+        backend: "be_app",
+        isDefault: false,
+        rawCondition: null,
+      },
+      input: {
+        host: "new.example.com",
+        path: "/api",
+        backendName: "be_other",
+      },
     });
     expect(onApplied).toHaveBeenCalled();
   });
@@ -336,12 +348,20 @@ describe("HaproxyConfigModal", () => {
       expect(screen.getByText("Configuration applied")).toBeTruthy(),
     );
     const call = vi.mocked(fetch).mock.calls[0];
-    expect(String(call[0])).toBe("/api/haproxy/instances/5/routes/1");
+    expect(String(call[0])).toBe("/api/haproxy/instances/5/routes");
     expect(call[1]?.method).toBe("PUT");
     expect(JSON.parse(String(call[1]?.body))).toEqual({
-      host: "",
-      path: "/",
-      backendName: "be_other",
+      key: {
+        frontend: "fe_main",
+        bind: ":443",
+        mode: "http",
+        host: "",
+        path: "/",
+        backend: "be_app",
+        isDefault: true,
+        rawCondition: "default_backend",
+      },
+      input: { host: "", path: "/", backendName: "be_other" },
     });
     expect(onApplied).toHaveBeenCalled();
   });

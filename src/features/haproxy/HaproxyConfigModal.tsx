@@ -231,7 +231,16 @@ export function HaproxyConfigModal({
       if (isEdit && route) {
         const applied = await updateHaproxyRoute(
           instance.id,
-          route.id,
+          {
+            frontend: route.frontend,
+            bind: route.bind,
+            mode: route.mode,
+            host: route.host,
+            path: route.path,
+            backend: route.backend,
+            isDefault: route.isDefault,
+            rawCondition: route.rawCondition,
+          },
           {
             host: isDefault ? "" : host.trim(),
             path: isDefault ? "/" : path.trim() || "/",
