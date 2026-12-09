@@ -532,6 +532,17 @@ export function applyHaproxyConfig(
   );
 }
 
+export interface HaproxyRouteKey {
+  frontend: string;
+  bind: string;
+  mode: string;
+  host: string;
+  path: string;
+  backend: string;
+  isDefault: boolean;
+  rawCondition: string | null;
+}
+
 export interface HaproxyRouteUpdateInput {
   host: string;
   path: string;
@@ -540,16 +551,16 @@ export interface HaproxyRouteUpdateInput {
 
 export function updateHaproxyRoute(
   instanceId: number,
-  routeId: number,
+  key: HaproxyRouteKey,
   input: HaproxyRouteUpdateInput,
   csrf: string,
   configurationVersion: number | null,
 ): Promise<HaproxyConfigResult> {
   return apiFetch<HaproxyConfigResult>(
-    `/api/haproxy/instances/${instanceId}/routes/${routeId}`,
+    `/api/haproxy/instances/${instanceId}/routes`,
     {
       method: "PUT",
-      body: JSON.stringify(input),
+      body: JSON.stringify({ key, input }),
       headers: configHeaders(configurationVersion),
     },
     csrf,
@@ -558,14 +569,15 @@ export function updateHaproxyRoute(
 
 export function deleteHaproxyRoute(
   instanceId: number,
-  routeId: number,
+  key: HaproxyRouteKey,
   csrf: string,
   configurationVersion: number | null,
 ): Promise<HaproxyConfigResult> {
   return apiFetch<HaproxyConfigResult>(
-    `/api/haproxy/instances/${instanceId}/routes/${routeId}`,
+    `/api/haproxy/instances/${instanceId}/routes`,
     {
       method: "DELETE",
+      body: JSON.stringify(key),
       headers: configHeaders(configurationVersion),
     },
     csrf,

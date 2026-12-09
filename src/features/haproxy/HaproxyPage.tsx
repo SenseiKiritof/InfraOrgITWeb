@@ -206,7 +206,16 @@ export function HaproxyPage() {
       const raw = await getHaproxyRaw(selected.id);
       await deleteHaproxyRoute(
         selected.id,
-        row.id,
+        {
+          frontend: row.frontend,
+          bind: row.bind,
+          mode: row.mode,
+          host: row.host,
+          path: row.path,
+          backend: row.backend,
+          isDefault: row.isDefault,
+          rawCondition: row.rawCondition,
+        },
         csrf,
         raw.configurationVersion,
       );

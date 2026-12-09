@@ -2,10 +2,22 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "./api";
 import {
   applyHaproxyRaw,
+  deleteHaproxyRoute,
   isConfigurationDrift,
   setHaproxyServerState,
   updateHaproxyRoute,
 } from "./haproxy";
+
+const routeKey = {
+  frontend: "fe_main",
+  bind: ":443",
+  mode: "http",
+  host: "app.example.com",
+  path: "/",
+  backend: "be_app",
+  isDefault: false,
+  rawCondition: null as string | null,
+};
 
 const stub = () =>
   vi.fn(
@@ -39,7 +51,7 @@ describe("HAProxy configuration writes", () => {
 
     await updateHaproxyRoute(
       7,
-      3,
+      routeKey,
       { host: "shop.example", path: "/", backendName: "be_shop" },
       "csrf",
       5,
@@ -50,6 +62,68 @@ describe("HAProxy configuration writes", () => {
     const second = fetchMock.mock.calls[1] as [string, RequestInit];
     expect(new Headers(first[1].headers).get("If-Match")).toBe("5");
     expect(new Headers(second[1].headers).get("If-Match")).toBeNull();
+  });
+
+  it("updates a route by natural key on the collection path", async () => {
+    const fetchMock = stub();
+    vi.stubGlobal("fetch", fetchMock);
+
+    await updateHaproxyRoute(
+      7,
+      routeKey,
+      { host: "shop.example", path: "/", backendName: "be_shop" },
+      "csrf",
+      5,
+    );
+
+    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(String(url)).toBe("/api/haproxy/instances/7/routes");
+    expect(init.method).toBe("PUT");
+    expect(JSON.parse(String(init.body))).toEqual({
+      key: routeKey,
+      input: { host: "shop.example", path: "/", backendName: "be_shop" },
+    });
+  });
+
+  it("updates the default route with empty host and path", async () => {
+    const fetchMock = stub();
+    vi.stubGlobal("fetch", fetchMock);
+
+    const defaultKey = {
+      ...routeKey,
+      host: "",
+      path: "",
+      isDefault: true,
+      rawCondition: null,
+    };
+    await updateHaproxyRoute(
+      7,
+      defaultKey,
+      { host: "", path: "/", backendName: "be_other" },
+      "csrf",
+      5,
+    );
+
+    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(String(url)).toBe("/api/haproxy/instances/7/routes");
+    expect(init.method).toBe("PUT");
+    expect(JSON.parse(String(init.body))).toEqual({
+      key: defaultKey,
+      input: { host: "", path: "/", backendName: "be_other" },
+    });
+  });
+
+  it("deletes a route by posting the natural key body", async () => {
+    const fetchMock = stub();
+    vi.stubGlobal("fetch", fetchMock);
+
+    await deleteHaproxyRoute(7, routeKey, "csrf", 5);
+
+    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(String(url)).toBe("/api/haproxy/instances/7/routes");
+    expect(init.method).toBe("DELETE");
+    expect(new Headers(init.headers).get("If-Match")).toBe("5");
+    expect(JSON.parse(String(init.body))).toEqual(routeKey);
   });
 });
 
