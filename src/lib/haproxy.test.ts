@@ -1,5 +1,9 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { applyHaproxyRaw, updateHaproxyRoute } from "./haproxy";
+import {
+  applyHaproxyRaw,
+  setHaproxyServerState,
+  updateHaproxyRoute,
+} from "./haproxy";
 
 const stub = () =>
   vi.fn(
@@ -44,5 +48,48 @@ describe("HAProxy configuration writes", () => {
     const second = fetchMock.mock.calls[1] as [string, RequestInit];
     expect(new Headers(first[1].headers).get("If-Match")).toBe("5");
     expect(new Headers(second[1].headers).get("If-Match")).toBeNull();
+  });
+});
+
+describe("HAProxy server actions", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  const actionStub = () =>
+    vi.fn(async (_input: RequestInfo | URL, _init?: RequestInit) => {
+      return new Response(null, { status: 204 });
+    });
+
+  it("posts the shutdown action", async () => {
+    const fetchMock = actionStub();
+    vi.stubGlobal("fetch", fetchMock);
+
+    await setHaproxyServerState(7, "be_shop", "web01", "shutdown", "csrf");
+
+    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(String(url)).toContain("/api/haproxy/instances/7/server-actions");
+    expect(init.method).toBe("POST");
+    expect(JSON.parse(String(init.body))).toEqual({
+      backend: "be_shop",
+      server: "web01",
+      action: "shutdown",
+    });
+  });
+
+  it("posts the check-on action", async () => {
+    const fetchMock = actionStub();
+    vi.stubGlobal("fetch", fetchMock);
+
+    await setHaproxyServerState(7, "be_shop", "web01", "check-on", "csrf");
+
+    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(String(url)).toContain("/api/haproxy/instances/7/server-actions");
+    expect(init.method).toBe("POST");
+    expect(JSON.parse(String(init.body))).toEqual({
+      backend: "be_shop",
+      server: "web01",
+      action: "check-on",
+    });
   });
 });

@@ -773,6 +773,9 @@ const it = {
   "haproxy.routeDeleteFailed": "Eliminazione della rotta non riuscita.",
   "haproxy.serverActionConfirm":
     'Applicare "{action}" al server {server} ({backend})?',
+  "haproxy.shutdownConfirm":
+    "Spegnere {server} ({backend}) in HAProxy? Resterà fuori servizio finché non lo riattivi.",
+  "haproxy.forceDownConfirm": "Forzare DOWN {server} ({backend})?",
   "haproxy.bulkActionConfirm": 'Applicare "{action}" a {count} server?',
   "haproxy.bulkActionConfirmOne": 'Applicare "{action}" a 1 server?',
   "haproxy.cluster": "Cluster",
@@ -786,6 +789,12 @@ const it = {
     "Nessun dato HTTP/2, HTTP/3 o QUIC. Configura l'URL stats e attendi il primo campione.",
   "haproxy.serverActionOk": "Stato del server aggiornato.",
   "haproxy.serverActionFailed": "Stato del server non aggiornato.",
+  "haproxy.serverActions": "Azioni",
+  "haproxy.actionState": "Stato",
+  "haproxy.actionCheck": "Health check",
+  "haproxy.actionForce": "Forza",
+  "haproxy.actionNotAllowed":
+    "Serve ServerOperator o ServerAdmin sull'ambiente.",
   "haproxy.viaSsh": "via SSH",
   "haproxy.allProxies": "Tutti i proxy",
   "haproxy.monitoredProxies": "Proxy monitorati",
@@ -2358,6 +2367,9 @@ const en: Record<TranslationKey, string> = {
   "haproxy.routeDeleteFailed": "Route deletion failed.",
   "haproxy.serverActionConfirm":
     'Apply "{action}" to server {server} ({backend})?',
+  "haproxy.shutdownConfirm":
+    "Shut down {server} ({backend}) in HAProxy? It stays out of service until you re-enable it.",
+  "haproxy.forceDownConfirm": "Force DOWN {server} ({backend})?",
   "haproxy.bulkActionConfirm": 'Apply "{action}" to {count} servers?',
   "haproxy.bulkActionConfirmOne": 'Apply "{action}" to 1 server?',
   "haproxy.cluster": "Cluster",
@@ -2371,6 +2383,12 @@ const en: Record<TranslationKey, string> = {
     "No HTTP/2, HTTP/3 or QUIC data. Set the stats URL and wait for the first sample.",
   "haproxy.serverActionOk": "Server state updated.",
   "haproxy.serverActionFailed": "Server state not updated.",
+  "haproxy.serverActions": "Actions",
+  "haproxy.actionState": "State",
+  "haproxy.actionCheck": "Health check",
+  "haproxy.actionForce": "Force",
+  "haproxy.actionNotAllowed":
+    "ServerOperator or ServerAdmin on the environment is required.",
   "haproxy.viaSsh": "via SSH",
   "haproxy.allProxies": "All proxies",
   "haproxy.monitoredProxies": "Monitored proxies",
