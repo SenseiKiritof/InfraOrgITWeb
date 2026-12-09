@@ -141,6 +141,7 @@ const it = {
   "mcpGrants.action": "Azione",
   "mcpGrants.reachability": "Test di raggiungibilità",
   "mcpGrants.actions": "Azioni applicazione",
+  "mcpGrants.serverState": "Stato runtime HAProxy",
   "mcpGrants.allActions": "Tutte le azioni",
   "mcpGrants.all": "Tutti gli ambienti",
   "mcpAgents.title": "Agenti MCP",
@@ -174,6 +175,7 @@ const it = {
   "mcpAgents.statusDenied": "Negato",
   "mcpAgents.reachability": "Test di raggiungibilità",
   "mcpAgents.actions": "Azioni applicazione",
+  "mcpAgents.serverState": "Stato runtime HAProxy",
   "mcpAgents.permissionsRequired":
     "Seleziona almeno un permesso per approvare l'agente.",
   "common.port": "Porta",
@@ -1744,6 +1746,7 @@ const en: Record<TranslationKey, string> = {
   "mcpGrants.action": "Action",
   "mcpGrants.reachability": "Reachability tests",
   "mcpGrants.actions": "Application actions",
+  "mcpGrants.serverState": "HAProxy runtime state",
   "mcpGrants.allActions": "All actions",
   "mcpGrants.all": "All environments",
   "mcpAgents.title": "MCP agents",
@@ -1777,6 +1780,7 @@ const en: Record<TranslationKey, string> = {
   "mcpAgents.statusDenied": "Denied",
   "mcpAgents.reachability": "Reachability tests",
   "mcpAgents.actions": "Application actions",
+  "mcpAgents.serverState": "HAProxy runtime state",
   "mcpAgents.permissionsRequired":
     "Select at least one permission to approve the agent.",
   "common.port": "Port",

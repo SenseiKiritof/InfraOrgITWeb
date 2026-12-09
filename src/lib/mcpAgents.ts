@@ -44,7 +44,11 @@ export interface McpAgentPermissionInput {
   environmentDefinitionId: number | null;
 }
 
-export const MCP_ACTIONS = ["reachability.run", "actions.run"] as const;
+export const MCP_ACTIONS = [
+  "reachability.run",
+  "actions.run",
+  "haproxy.server-state",
+] as const;
 export type McpAction = (typeof MCP_ACTIONS)[number];
 
 export interface McpPermissionDraft {
@@ -120,6 +124,7 @@ export function draftFromAgent(agent: McpAgent): McpAgentDraft {
   const draft: McpAgentDraft = {
     "reachability.run": { enabled: false, environmentDefinitionId: null },
     "actions.run": { enabled: false, environmentDefinitionId: null },
+    "haproxy.server-state": { enabled: false, environmentDefinitionId: null },
   };
 
   for (const permission of agent.permissions) {

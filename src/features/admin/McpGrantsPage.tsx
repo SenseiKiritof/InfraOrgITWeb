@@ -123,6 +123,10 @@ export function McpGrantsPage() {
                 label: t("mcpGrants.reachability"),
               },
               { value: "actions.run", label: t("mcpGrants.actions") },
+              {
+                value: "haproxy.server-state",
+                label: t("mcpGrants.serverState"),
+              },
               { value: "*", label: t("mcpGrants.allActions") },
             ],
           },
