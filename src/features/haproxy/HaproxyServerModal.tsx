@@ -11,6 +11,7 @@ export function HaproxyServerModal({
   backend,
   server,
   csrf,
+  configurationVersion,
   onClose,
   onApplied,
 }: {
@@ -18,6 +19,7 @@ export function HaproxyServerModal({
   backend: string;
   server?: HaproxyServerInput;
   csrf: string;
+  configurationVersion: number | null;
   onClose: () => void;
   onApplied: () => void;
 }) {
@@ -78,9 +80,16 @@ export function HaproxyServerModal({
           server.name,
           input,
           csrf,
+          configurationVersion,
         );
       } else {
-        await createHaproxyServer(instanceId, backend, input, csrf);
+        await createHaproxyServer(
+          instanceId,
+          backend,
+          input,
+          csrf,
+          configurationVersion,
+        );
       }
       onApplied();
       onClose();

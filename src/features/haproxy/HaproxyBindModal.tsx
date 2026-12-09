@@ -21,6 +21,7 @@ export function HaproxyBindModal({
   bind,
   certificates,
   csrf,
+  configurationVersion,
   onClose,
   onApplied,
 }: {
@@ -29,6 +30,7 @@ export function HaproxyBindModal({
   bind?: HaproxyBindValue;
   certificates: HaproxyCertificate[];
   csrf: string;
+  configurationVersion: number | null;
   onClose: () => void;
   onApplied: () => void;
 }) {
@@ -69,9 +71,22 @@ export function HaproxyBindModal({
         alpn: ssl ? alpn || null : null,
       };
       if (bind) {
-        await updateHaproxyBind(instanceId, frontend, bind.name, input, csrf);
+        await updateHaproxyBind(
+          instanceId,
+          frontend,
+          bind.name,
+          input,
+          csrf,
+          configurationVersion,
+        );
       } else {
-        await createHaproxyBind(instanceId, frontend, input, csrf);
+        await createHaproxyBind(
+          instanceId,
+          frontend,
+          input,
+          csrf,
+          configurationVersion,
+        );
       }
       onApplied();
       onClose();

@@ -21,6 +21,7 @@ function renderModal() {
         defaultBackend="be_app"
         backends={["be_app", "be_other"]}
         csrf="csrf"
+        configurationVersion={null}
         onClose={onClose}
         onApplied={onApplied}
       />

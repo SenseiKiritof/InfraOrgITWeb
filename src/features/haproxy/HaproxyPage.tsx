@@ -59,6 +59,7 @@ const emptyConfiguration: HaproxyConfiguration = {
   frontends: [],
   backends: [],
   reloads: [],
+  configurationVersion: null,
 };
 
 export function HaproxyPage() {
@@ -188,7 +189,12 @@ export function HaproxyPage() {
     setBusy(true);
     setMessage(null);
     try {
-      await deleteHaproxyRoute(selected.id, row.id, csrf);
+      await deleteHaproxyRoute(
+        selected.id,
+        row.id,
+        csrf,
+        selected.configurationVersion,
+      );
       void queryClient.invalidateQueries({ queryKey: ["haproxy"] });
       void refreshHaproxyInstance(selected.id, csrf).catch(() => undefined);
       setMessage(t("haproxy.routeDeleteOk"));
@@ -338,6 +344,12 @@ export function HaproxyPage() {
     action: "ready" | "drain" | "maint",
   ) => {
     if (!selected) return;
+    if (
+      !window.confirm(
+        t("haproxy.serverActionConfirm", { action, server, backend }),
+      )
+    )
+      return;
     setBusy(true);
     setMessage(null);
     try {
@@ -599,6 +611,17 @@ export function HaproxyPage() {
     rows.length > 0 && rows.every((row) => selectedServers.has(serverKey(row)));
   const bulkServerAction = async (action: "ready" | "drain" | "maint") => {
     if (!selected || visibleSelected.length === 0) return;
+    if (
+      !window.confirm(
+        visibleSelected.length === 1
+          ? t("haproxy.bulkActionConfirmOne", { action })
+          : t("haproxy.bulkActionConfirm", {
+              action,
+              count: visibleSelected.length,
+            }),
+      )
+    )
+      return;
     setBusy(true);
     setMessage(null);
     let failed = 0;
@@ -2312,6 +2335,9 @@ export function HaproxyPage() {
           deployments={deployments.data ?? []}
           deploymentsLoading={deployments.isLoading}
           csrf={csrf}
+          configurationVersion={
+            configuration.data?.configurationVersion ?? null
+          }
           onClose={() => {
             setConfigOpen(false);
             setEditRoute(null);

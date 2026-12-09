@@ -8,6 +8,7 @@ export function HaproxyRawEditorModal({
   instanceName,
   initialRaw,
   csrf,
+  configurationVersion,
   onClose,
   onApplied,
 }: {
@@ -15,6 +16,7 @@ export function HaproxyRawEditorModal({
   instanceName: string;
   initialRaw: string;
   csrf: string;
+  configurationVersion: number | null;
   onClose: () => void;
   onApplied: () => void;
 }) {
@@ -72,7 +74,7 @@ export function HaproxyRawEditorModal({
       return;
     }
     try {
-      await applyHaproxyRaw(instanceId, edited, csrf);
+      await applyHaproxyRaw(instanceId, edited, csrf, configurationVersion);
       onApplied();
       onClose();
     } catch (cause) {

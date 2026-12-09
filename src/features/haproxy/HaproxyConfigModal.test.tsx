@@ -52,6 +52,7 @@ const instance: HaproxyInstance = {
   caPem: null,
   hasCredentials: false,
   allowSelfSigned: false,
+  configurationVersion: null,
 };
 
 const existingRoute: HaproxyRoute = {
@@ -101,6 +102,7 @@ const bindConfiguration: HaproxyConfiguration = {
   ],
   backends: [],
   reloads: [],
+  configurationVersion: null,
 };
 
 const certificate: HaproxyCertificate = {
@@ -137,6 +139,7 @@ function renderModal(
         deployments={overrides.deployments ?? []}
         deploymentsLoading={overrides.deploymentsLoading ?? false}
         csrf="csrf"
+        configurationVersion={null}
         onClose={() => {}}
         onApplied={onApplied}
       />
@@ -354,6 +357,7 @@ describe("HaproxyConfigModal", () => {
           deployments={[]}
           deploymentsLoading={false}
           csrf="csrf"
+          configurationVersion={null}
           onClose={() => {}}
           onApplied={() => {}}
         />
@@ -372,6 +376,7 @@ describe("HaproxyConfigModal", () => {
           deployments={[]}
           deploymentsLoading={false}
           csrf="csrf"
+          configurationVersion={null}
           onClose={() => {}}
           onApplied={() => {}}
         />

@@ -1,5 +1,9 @@
 import { apiFetch } from "./api";
 
+function configHeaders(version: number | null): HeadersInit {
+  return version === null ? {} : { "If-Match": String(version) };
+}
+
 export type HaproxyMonitoringChoice = "Undecided" | "Enabled" | "Disabled";
 export type HaproxyDiscoveryStatus =
   | "Found"
@@ -19,7 +23,7 @@ export interface HaproxyInstance {
   clusterName: string | null;
   name: string;
   baseUrl: string;
-  transport: "Direct" | "SshForward" | "DesktopRelay";
+  transport: string;
   apiHost: string;
   apiPort: number;
   apiVersion: string;
@@ -44,6 +48,7 @@ export interface HaproxyInstance {
   caPem: string | null;
   hasCredentials: boolean;
   allowSelfSigned: boolean;
+  configurationVersion: number | null;
 }
 
 export function getHaproxyInstances(
@@ -109,6 +114,7 @@ export interface HaproxyConfiguration {
   frontends: Record<string, unknown>[];
   backends: Record<string, unknown>[];
   reloads: HaproxyReload[];
+  configurationVersion: number | null;
 }
 
 export function getHaproxyConfiguration(
@@ -396,7 +402,7 @@ export function runHaproxyDiscovery(
 export interface HaproxySettings {
   name: string;
   baseUrl: string;
-  transport: "Direct" | "SshForward" | "DesktopRelay";
+  transport: "Direct" | "SshForward";
   apiHost: string;
   apiPort: number;
   apiVersion: string;
@@ -498,10 +504,15 @@ export function applyHaproxyConfig(
   instanceId: number,
   input: HaproxyConfigInput,
   csrf: string,
+  configurationVersion: number | null,
 ): Promise<HaproxyConfigResult> {
   return apiFetch<HaproxyConfigResult>(
     `/api/haproxy/instances/${instanceId}/config`,
-    { method: "POST", body: JSON.stringify(input) },
+    {
+      method: "POST",
+      body: JSON.stringify(input),
+      headers: configHeaders(configurationVersion),
+    },
     csrf,
   );
 }
@@ -517,10 +528,15 @@ export function updateHaproxyRoute(
   routeId: number,
   input: HaproxyRouteUpdateInput,
   csrf: string,
+  configurationVersion: number | null,
 ): Promise<HaproxyConfigResult> {
   return apiFetch<HaproxyConfigResult>(
     `/api/haproxy/instances/${instanceId}/routes/${routeId}`,
-    { method: "PUT", body: JSON.stringify(input) },
+    {
+      method: "PUT",
+      body: JSON.stringify(input),
+      headers: configHeaders(configurationVersion),
+    },
     csrf,
   );
 }
@@ -529,10 +545,14 @@ export function deleteHaproxyRoute(
   instanceId: number,
   routeId: number,
   csrf: string,
+  configurationVersion: number | null,
 ): Promise<HaproxyConfigResult> {
   return apiFetch<HaproxyConfigResult>(
     `/api/haproxy/instances/${instanceId}/routes/${routeId}`,
-    { method: "DELETE" },
+    {
+      method: "DELETE",
+      headers: configHeaders(configurationVersion),
+    },
     csrf,
   );
 }
@@ -555,10 +575,15 @@ export function updateHaproxyFrontend(
   frontend: string,
   input: HaproxyFrontendUpdateInput,
   csrf: string,
+  configurationVersion: number | null,
 ): Promise<HaproxyConfigResult> {
   return apiFetch<HaproxyConfigResult>(
     `/api/haproxy/instances/${instanceId}/frontends/${encodeURIComponent(frontend)}`,
-    { method: "PUT", body: JSON.stringify(input) },
+    {
+      method: "PUT",
+      body: JSON.stringify(input),
+      headers: configHeaders(configurationVersion),
+    },
     csrf,
   );
 }
@@ -568,10 +593,15 @@ export function createHaproxyBind(
   frontend: string,
   input: HaproxyBindInput,
   csrf: string,
+  configurationVersion: number | null,
 ): Promise<HaproxyConfigResult> {
   return apiFetch<HaproxyConfigResult>(
     `/api/haproxy/instances/${instanceId}/frontends/${encodeURIComponent(frontend)}/binds`,
-    { method: "POST", body: JSON.stringify(input) },
+    {
+      method: "POST",
+      body: JSON.stringify(input),
+      headers: configHeaders(configurationVersion),
+    },
     csrf,
   );
 }
@@ -582,10 +612,15 @@ export function updateHaproxyBind(
   bindName: string,
   input: HaproxyBindInput,
   csrf: string,
+  configurationVersion: number | null,
 ): Promise<HaproxyConfigResult> {
   return apiFetch<HaproxyConfigResult>(
     `/api/haproxy/instances/${instanceId}/frontends/${encodeURIComponent(frontend)}/binds/${encodeURIComponent(bindName)}`,
-    { method: "PUT", body: JSON.stringify(input) },
+    {
+      method: "PUT",
+      body: JSON.stringify(input),
+      headers: configHeaders(configurationVersion),
+    },
     csrf,
   );
 }
@@ -595,10 +630,14 @@ export function deleteHaproxyBind(
   frontend: string,
   bindName: string,
   csrf: string,
+  configurationVersion: number | null,
 ): Promise<HaproxyConfigResult> {
   return apiFetch<HaproxyConfigResult>(
     `/api/haproxy/instances/${instanceId}/frontends/${encodeURIComponent(frontend)}/binds/${encodeURIComponent(bindName)}`,
-    { method: "DELETE" },
+    {
+      method: "DELETE",
+      headers: configHeaders(configurationVersion),
+    },
     csrf,
   );
 }
@@ -629,10 +668,15 @@ export function updateHaproxyBackend(
   backend: string,
   input: HaproxyBackendUpdateInput,
   csrf: string,
+  configurationVersion: number | null,
 ): Promise<HaproxyConfigResult> {
   return apiFetch<HaproxyConfigResult>(
     `/api/haproxy/instances/${instanceId}/backends/${encodeURIComponent(backend)}`,
-    { method: "PUT", body: JSON.stringify(input) },
+    {
+      method: "PUT",
+      body: JSON.stringify(input),
+      headers: configHeaders(configurationVersion),
+    },
     csrf,
   );
 }
@@ -642,10 +686,15 @@ export function createHaproxyServer(
   backend: string,
   input: HaproxyServerInput,
   csrf: string,
+  configurationVersion: number | null,
 ): Promise<HaproxyConfigResult> {
   return apiFetch<HaproxyConfigResult>(
     `/api/haproxy/instances/${instanceId}/backends/${encodeURIComponent(backend)}/servers`,
-    { method: "POST", body: JSON.stringify(input) },
+    {
+      method: "POST",
+      body: JSON.stringify(input),
+      headers: configHeaders(configurationVersion),
+    },
     csrf,
   );
 }
@@ -656,10 +705,15 @@ export function updateHaproxyServer(
   serverName: string,
   input: HaproxyServerInput,
   csrf: string,
+  configurationVersion: number | null,
 ): Promise<HaproxyConfigResult> {
   return apiFetch<HaproxyConfigResult>(
     `/api/haproxy/instances/${instanceId}/backends/${encodeURIComponent(backend)}/servers/${encodeURIComponent(serverName)}`,
-    { method: "PUT", body: JSON.stringify(input) },
+    {
+      method: "PUT",
+      body: JSON.stringify(input),
+      headers: configHeaders(configurationVersion),
+    },
     csrf,
   );
 }
@@ -669,10 +723,14 @@ export function deleteHaproxyServer(
   backend: string,
   serverName: string,
   csrf: string,
+  configurationVersion: number | null,
 ): Promise<HaproxyConfigResult> {
   return apiFetch<HaproxyConfigResult>(
     `/api/haproxy/instances/${instanceId}/backends/${encodeURIComponent(backend)}/servers/${encodeURIComponent(serverName)}`,
-    { method: "DELETE" },
+    {
+      method: "DELETE",
+      headers: configHeaders(configurationVersion),
+    },
     csrf,
   );
 }
@@ -682,10 +740,15 @@ export function updateHaproxyHealthCheck(
   backend: string,
   input: HaproxyHealthCheckInput,
   csrf: string,
+  configurationVersion: number | null,
 ): Promise<HaproxyConfigResult> {
   return apiFetch<HaproxyConfigResult>(
     `/api/haproxy/instances/${instanceId}/backends/${encodeURIComponent(backend)}/health-check`,
-    { method: "PUT", body: JSON.stringify(input) },
+    {
+      method: "PUT",
+      body: JSON.stringify(input),
+      headers: configHeaders(configurationVersion),
+    },
     csrf,
   );
 }
@@ -703,6 +766,7 @@ export function refreshHaproxyInstance(
 
 export interface HaproxyRawConfig {
   raw: string;
+  configurationVersion: number | null;
 }
 
 export function getHaproxyRaw(id: number): Promise<HaproxyRawConfig> {
@@ -725,10 +789,15 @@ export function applyHaproxyRaw(
   id: number,
   raw: string,
   csrf: string,
+  configurationVersion: number | null,
 ): Promise<HaproxyConfigResult> {
   return apiFetch<HaproxyConfigResult>(
     `/api/haproxy/instances/${id}/raw`,
-    { method: "PUT", body: JSON.stringify({ raw }) },
+    {
+      method: "PUT",
+      body: JSON.stringify({ raw }),
+      headers: configHeaders(configurationVersion),
+    },
     csrf,
   );
 }

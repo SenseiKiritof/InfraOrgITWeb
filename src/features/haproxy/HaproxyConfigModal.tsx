@@ -59,6 +59,7 @@ export function HaproxyConfigModal({
   deployments,
   deploymentsLoading = false,
   csrf,
+  configurationVersion,
   onClose,
   onApplied,
 }: {
@@ -72,6 +73,7 @@ export function HaproxyConfigModal({
   deployments: HaproxyDeployment[];
   deploymentsLoading?: boolean;
   csrf: string;
+  configurationVersion: number | null;
   onClose: () => void;
   onApplied: () => void;
 }) {
@@ -235,6 +237,7 @@ export function HaproxyConfigModal({
             backendName: backendPick,
           },
           csrf,
+          configurationVersion,
         );
         setResult(applied);
         onApplied();
@@ -257,7 +260,12 @@ export function HaproxyConfigModal({
         sslCertificate: newFrontend && bindSsl ? sslCertificate : null,
         alpn: newFrontend && bindSsl ? alpn || null : null,
       };
-      const applied = await applyHaproxyConfig(instance.id, input, csrf);
+      const applied = await applyHaproxyConfig(
+        instance.id,
+        input,
+        csrf,
+        configurationVersion,
+      );
       setResult(applied);
       onApplied();
     } catch (cause) {

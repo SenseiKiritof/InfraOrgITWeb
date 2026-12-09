@@ -9,6 +9,7 @@ export function HaproxyFrontendEditModal({
   defaultBackend,
   backends,
   csrf,
+  configurationVersion,
   onClose,
   onApplied,
 }: {
@@ -18,6 +19,7 @@ export function HaproxyFrontendEditModal({
   defaultBackend: string | null;
   backends: string[];
   csrf: string;
+  configurationVersion: number | null;
   onClose: () => void;
   onApplied: () => void;
 }) {
@@ -36,6 +38,7 @@ export function HaproxyFrontendEditModal({
         frontend,
         { mode: frontendMode, defaultBackend: backend || null },
         csrf,
+        configurationVersion,
       );
       onApplied();
       onClose();

@@ -7,6 +7,7 @@ export function HaproxyBackendEditModal({
   backend,
   mode,
   csrf,
+  configurationVersion,
   onClose,
   onApplied,
 }: {
@@ -14,6 +15,7 @@ export function HaproxyBackendEditModal({
   backend: string;
   mode: "http" | "tcp";
   csrf: string;
+  configurationVersion: number | null;
   onClose: () => void;
   onApplied: () => void;
 }) {
@@ -31,6 +33,7 @@ export function HaproxyBackendEditModal({
         backend,
         { mode: backendMode },
         csrf,
+        configurationVersion,
       );
       onApplied();
       onClose();
