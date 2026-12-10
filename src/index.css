@@ -11,6 +11,8 @@
   --node-serverapplication-background: #ecfdf5;
   --edge-outgoing: #0f172a;
   --edge-incoming: #64748b;
+  /* Archi derivati da un binding HAProxy confermato: mai persistiti. */
+  --edge-haproxy: #7c3aed;
   --edge-label: #334155;
   --edge-label-background: #ffffff;
   --rf-dot: #cbd5e1;
@@ -44,6 +46,7 @@
   --node-serverapplication-background: #022c22;
   --edge-outgoing: #cbd5e1;
   --edge-incoming: #94a3b8;
+  --edge-haproxy: #a78bfa;
   --edge-label: #e2e8f0;
   --edge-label-background: #1e293b;
   --rf-dot: #334155;

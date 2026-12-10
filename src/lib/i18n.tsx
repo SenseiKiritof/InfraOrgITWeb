@@ -859,6 +859,16 @@ const it = {
   "haproxy.bindingsConfirm": "Conferma",
   "haproxy.bindingsIgnore": "Ignora",
   "haproxy.bindingFailed": "Binding non aggiornato.",
+  "haproxy.bindingsProject": "Progetto",
+  "haproxy.bindingsNoRoute": "nessuna rotta collegata",
+  "haproxy.bindingsAssign": "Assegna",
+  "haproxy.bindingsAssignTitle": "Assegna una rotta di inventario",
+  "haproxy.bindingsAssignConfirm": "Assegna e conferma",
+  "haproxy.bindingsSearchRoute": "Cerca per host o percorso",
+  "haproxy.bindingsSelectAll": "Seleziona tutti",
+  "haproxy.bindingsConfirmSelected": "Conferma selezionati",
+  "haproxy.bindingsBulkDone":
+    "Confermati {confirmed}, saltati {skipped} (senza rotta da collegare).",
 
   "haproxy.inventory": "Inventario",
   "haproxy.protocol": "Protocollo",
@@ -1357,6 +1367,8 @@ const it = {
   "diagrams.hideDetails": "Nascondi dettagli",
   "diagrams.details": "Dettagli",
   "diagrams.dismissAdded": "Chiudi l'avviso dei nodi aggiunti",
+  "diagrams.legendHaproxy":
+    "Arco da un binding HAProxy confermato (derivato, non salvato)",
   "diagrams.loading": "Caricamento diagramma…",
   "diagrams.deleteNodeDependencies": "Elimina nodo e dipendenze",
   "diagrams.added": "Aggiunti {parts} al diagramma.",
@@ -2553,6 +2565,16 @@ const en: Record<TranslationKey, string> = {
   "haproxy.bindingsConfirm": "Confirm",
   "haproxy.bindingsIgnore": "Ignore",
   "haproxy.bindingFailed": "Binding not updated.",
+  "haproxy.bindingsProject": "Project",
+  "haproxy.bindingsNoRoute": "no linked route",
+  "haproxy.bindingsAssign": "Assign",
+  "haproxy.bindingsAssignTitle": "Assign an inventory route",
+  "haproxy.bindingsAssignConfirm": "Assign and confirm",
+  "haproxy.bindingsSearchRoute": "Search by host or path",
+  "haproxy.bindingsSelectAll": "Select all",
+  "haproxy.bindingsConfirmSelected": "Confirm selected",
+  "haproxy.bindingsBulkDone":
+    "Confirmed {confirmed}, skipped {skipped} (no route to link).",
 
   "haproxy.inventory": "Inventory",
   "haproxy.protocol": "Protocol",
@@ -3044,6 +3066,8 @@ const en: Record<TranslationKey, string> = {
   "diagrams.hideDetails": "Hide details",
   "diagrams.details": "Details",
   "diagrams.dismissAdded": "Dismiss the added-nodes notice",
+  "diagrams.legendHaproxy":
+    "Edge from a confirmed HAProxy binding (derived, not saved)",
   "diagrams.loading": "Loading diagram…",
   "diagrams.deleteNodeDependencies": "Delete node and dependencies",
   "diagrams.added": "Added {parts} to the diagram.",
