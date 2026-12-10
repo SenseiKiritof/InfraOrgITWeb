@@ -684,6 +684,81 @@ export function applyHaproxyConfig(
   );
 }
 
+export interface HaproxyChangeDiffLine {
+  type: "same" | "add" | "remove";
+  text: string;
+}
+
+export interface HaproxyChangePreview {
+  planId: number;
+  expiresAt: string;
+  diff: HaproxyChangeDiffLine[];
+  warnings: string[];
+}
+
+export interface HaproxyChangeApplyResult {
+  planId: number;
+  status: string;
+}
+
+export function previewHaproxyChange(
+  instanceId: number,
+  input: HaproxyConfigInput,
+  csrf: string,
+  configurationVersion: number | null,
+): Promise<HaproxyChangePreview> {
+  return apiFetch<HaproxyChangePreview>(
+    `/api/haproxy/instances/${instanceId}/changes/preview`,
+    {
+      method: "POST",
+      body: JSON.stringify(input),
+      headers: configHeaders(configurationVersion),
+    },
+    csrf,
+  );
+}
+
+export function applyHaproxyChangePlan(
+  planId: number,
+  csrf: string,
+): Promise<HaproxyChangeApplyResult> {
+  return apiFetch<HaproxyChangeApplyResult>(
+    `/api/haproxy/changes/${planId}/apply`,
+    { method: "POST" },
+    csrf,
+  );
+}
+
+export interface HaproxySnapshot {
+  id: number;
+  haproxyInstanceId: number;
+  createdAt: string;
+  createdBy: string | null;
+  configurationVersion: number | null;
+  reason: string | null;
+  planId: number | null;
+}
+
+export function getHaproxySnapshots(
+  instanceId: number,
+): Promise<HaproxySnapshot[]> {
+  return apiFetch<HaproxySnapshot[]>(
+    `/api/haproxy/snapshots?instanceId=${instanceId}`,
+  );
+}
+
+export function rollbackHaproxySnapshot(
+  snapshotId: number,
+  csrf: string,
+  configurationVersion: number | null,
+): Promise<HaproxyConfigResult> {
+  return apiFetch<HaproxyConfigResult>(
+    `/api/haproxy/snapshots/${snapshotId}/rollback`,
+    { method: "POST", headers: configHeaders(configurationVersion) },
+    csrf,
+  );
+}
+
 export interface HaproxyRouteKey {
   frontend: string;
   bind: string;

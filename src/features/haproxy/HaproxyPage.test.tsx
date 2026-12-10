@@ -64,6 +64,8 @@ vi.mock("../../lib/haproxy", async (importOriginal) => {
       configurationVersion: null,
     })),
     getHaproxyCertificates: vi.fn(async () => []),
+    getHaproxySnapshots: vi.fn(async () => []),
+    rollbackHaproxySnapshot: vi.fn(),
     getHaproxyDeployments: vi.fn(async () => []),
     getHaproxyDiscovery: vi.fn(async () => []),
     runHaproxyDiscovery: vi.fn(async () => ({ started: true })),

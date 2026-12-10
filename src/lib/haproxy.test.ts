@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "./api";
 import {
   adoptHaproxyCertificate,
+  applyHaproxyChangePlan,
   applyHaproxyRaw,
   createHaproxyInstance,
   deleteHaproxyInstance,
@@ -11,7 +12,11 @@ import {
   getHaproxyOverview,
   getHaproxyOverviewLive,
   getHaproxyProtocolLive,
+  getHaproxySnapshots,
+  type HaproxyConfigInput,
   isConfigurationDrift,
+  previewHaproxyChange,
+  rollbackHaproxySnapshot,
   runHaproxyDiscovery,
   setHaproxyServerState,
   updateHaproxyRoute,
@@ -133,6 +138,74 @@ describe("HAProxy configuration writes", () => {
     expect(init.method).toBe("DELETE");
     expect(new Headers(init.headers).get("If-Match")).toBe("5");
     expect(JSON.parse(String(init.body))).toEqual(routeKey);
+  });
+});
+
+describe("HAProxy change plans and snapshots", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  const input: HaproxyConfigInput = {
+    frontendName: "fe_app",
+    newFrontend: true,
+    frontendMode: "http",
+    bind: ":443",
+    backendName: "be_app",
+    newBackend: true,
+    backendMode: "http",
+    serverName: null,
+    serverAddress: "10.0.0.5",
+    serverPort: 8080,
+    host: "app.example.com",
+    path: "/",
+  };
+
+  it("previews a change with the config body and If-Match", async () => {
+    const fetchMock = stub();
+    vi.stubGlobal("fetch", fetchMock);
+
+    await previewHaproxyChange(7, input, "csrf", 9);
+
+    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(String(url)).toBe("/api/haproxy/instances/7/changes/preview");
+    expect(init.method).toBe("POST");
+    expect(new Headers(init.headers).get("If-Match")).toBe("9");
+    expect(JSON.parse(String(init.body))).toEqual(input);
+  });
+
+  it("applies a plan by id without a body", async () => {
+    const fetchMock = stub();
+    vi.stubGlobal("fetch", fetchMock);
+
+    await applyHaproxyChangePlan(12, "csrf");
+
+    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(String(url)).toBe("/api/haproxy/changes/12/apply");
+    expect(init.method).toBe("POST");
+    expect(init.body).toBeUndefined();
+  });
+
+  it("lists the snapshots of an instance", async () => {
+    const fetchMock = stub();
+    vi.stubGlobal("fetch", fetchMock);
+
+    await getHaproxySnapshots(7);
+
+    const [url] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(String(url)).toBe("/api/haproxy/snapshots?instanceId=7");
+  });
+
+  it("rolls back a snapshot with If-Match", async () => {
+    const fetchMock = stub();
+    vi.stubGlobal("fetch", fetchMock);
+
+    await rollbackHaproxySnapshot(3, "csrf", 11);
+
+    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(String(url)).toBe("/api/haproxy/snapshots/3/rollback");
+    expect(init.method).toBe("POST");
+    expect(new Headers(init.headers).get("If-Match")).toBe("11");
   });
 });
 

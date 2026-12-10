@@ -151,17 +151,29 @@ function renderModal(
   return onApplied;
 }
 
+async function applyAndConfirm() {
+  fireEvent.click(screen.getByRole("button", { name: "Apply" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Apply plan" }));
+}
+
 describe("HaproxyConfigModal", () => {
   beforeEach(() => {
     vi.stubGlobal(
       "fetch",
-      vi.fn(
-        async () =>
-          new Response(
-            JSON.stringify({ reloadId: "rl-1", status: "Applied" }),
-            { status: 200, headers: { "Content-Type": "application/json" } },
-          ),
-      ),
+      vi.fn(async (url: RequestInfo | URL) => {
+        const body = String(url).includes("/changes/preview")
+          ? {
+              planId: 42,
+              expiresAt: "2026-12-10T10:00:00Z",
+              diff: [{ type: "add", text: "backend be_app" }],
+              warnings: [],
+            }
+          : { planId: 42, status: "Applied" };
+        return new Response(JSON.stringify(body), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        });
+      }),
     );
   });
 
@@ -188,13 +200,13 @@ describe("HaproxyConfigModal", () => {
     fireEvent.change(screen.getByLabelText("Host"), {
       target: { value: "app.example.com" },
     });
-    fireEvent.click(screen.getByRole("button", { name: "Apply" }));
+    await applyAndConfirm();
 
     await waitFor(() =>
       expect(screen.getByText("Configuration applied")).toBeTruthy(),
     );
     const call = vi.mocked(fetch).mock.calls[0];
-    expect(String(call[0])).toBe("/api/haproxy/instances/5/config");
+    expect(String(call[0])).toBe("/api/haproxy/instances/5/changes/preview");
     const body = JSON.parse(String(call[1]?.body));
     expect(body.newFrontend).toBe(true);
     expect(body.newBackend).toBe(true);
@@ -219,7 +231,7 @@ describe("HaproxyConfigModal", () => {
     fireEvent.change(screen.getByLabelText("Host"), {
       target: { value: "app.example.com" },
     });
-    fireEvent.click(screen.getByRole("button", { name: "Apply" }));
+    await applyAndConfirm();
 
     await waitFor(() => expect(onApplied).toHaveBeenCalled());
     const body = JSON.parse(String(vi.mocked(fetch).mock.calls[0][1]?.body));
@@ -481,7 +493,7 @@ describe("HaproxyConfigModal", () => {
       target: { value: "app.test" },
     });
     fireEvent.click(screen.getByLabelText("SSL"));
-    fireEvent.click(screen.getByRole("button", { name: "Apply" }));
+    await applyAndConfirm();
 
     await waitFor(() =>
       expect(screen.getByText("Configuration applied")).toBeTruthy(),
