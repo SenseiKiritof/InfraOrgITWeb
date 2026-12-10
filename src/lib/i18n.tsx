@@ -804,6 +804,9 @@ const it = {
   "haproxy.clusterCreateFailed": "Cluster non creato.",
   "haproxy.inventory": "Inventario",
   "haproxy.protocol": "Protocollo",
+  "haproxy.protocolLive": "CSV live",
+  "haproxy.liveCount": "{count} live",
+  "haproxy.protocolLiveFailed": "CSV live non disponibile.",
   "haproxy.noProtocolData":
     "Nessun dato HTTP/2, HTTP/3 o QUIC. Configura l'URL stats e attendi il primo campione.",
   "haproxy.serverActionOk": "Stato del server aggiornato.",
@@ -2425,6 +2428,9 @@ const en: Record<TranslationKey, string> = {
   "haproxy.clusterCreateFailed": "Cluster not created.",
   "haproxy.inventory": "Inventory",
   "haproxy.protocol": "Protocol",
+  "haproxy.protocolLive": "Live CSV",
+  "haproxy.liveCount": "{count} live",
+  "haproxy.protocolLiveFailed": "Live CSV unavailable.",
   "haproxy.noProtocolData":
     "No HTTP/2, HTTP/3 or QUIC data. Set the stats URL and wait for the first sample.",
   "haproxy.serverActionOk": "Server state updated.",

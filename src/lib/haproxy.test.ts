@@ -6,6 +6,10 @@ import {
   deleteHaproxyInstance,
   deleteHaproxyRoute,
   getHaproxyDiscovery,
+  getHaproxyGlobalServers,
+  getHaproxyOverview,
+  getHaproxyOverviewLive,
+  getHaproxyProtocolLive,
   isConfigurationDrift,
   runHaproxyDiscovery,
   setHaproxyServerState,
@@ -279,5 +283,52 @@ describe("HAProxy discovery and instance lifecycle", () => {
     const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
     expect(String(url)).toBe("/api/haproxy/instances/4");
     expect(init.method).toBe("DELETE");
+  });
+});
+
+describe("HAProxy global metrics endpoints", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  const jsonStub = (body: unknown) =>
+    vi.fn(
+      async (_input: RequestInfo | URL, _init?: RequestInit) =>
+        new Response(JSON.stringify(body), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        }),
+    );
+
+  it("reads the global overview with the range", async () => {
+    const fetchMock = jsonStub([]);
+    vi.stubGlobal("fetch", fetchMock);
+    await getHaproxyOverview(60);
+    const [url] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(String(url)).toBe("/api/haproxy/overview?range=60");
+  });
+
+  it("reads the live overview", async () => {
+    const fetchMock = jsonStub([]);
+    vi.stubGlobal("fetch", fetchMock);
+    await getHaproxyOverviewLive();
+    const [url] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(String(url)).toBe("/api/haproxy/overview/live");
+  });
+
+  it("reads global servers with the server filter", async () => {
+    const fetchMock = jsonStub([]);
+    vi.stubGlobal("fetch", fetchMock);
+    await getHaproxyGlobalServers(5);
+    const [url] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(String(url)).toBe("/api/haproxy/servers?serverId=5");
+  });
+
+  it("reads the live protocol CSV for one instance", async () => {
+    const fetchMock = jsonStub({ at: "", columns: [], rows: [] });
+    vi.stubGlobal("fetch", fetchMock);
+    await getHaproxyProtocolLive(7);
+    const [url] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(String(url)).toBe("/api/haproxy/instances/7/protocol/live");
   });
 });

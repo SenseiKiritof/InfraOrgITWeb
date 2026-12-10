@@ -21,11 +21,15 @@ import {
   getHaproxyConfiguration,
   getHaproxyDeployments,
   getHaproxyDiscovery,
+  getHaproxyGlobalServers,
   getHaproxyInstances,
   getHaproxyLive,
   getHaproxyMetrics,
   getHaproxyMetricsSeries,
+  getHaproxyOverview,
+  getHaproxyOverviewLive,
   getHaproxyProtocol,
+  getHaproxyProtocolLive,
   getHaproxyRaw,
   getHaproxyRoutes,
   getHaproxyServers,
@@ -33,6 +37,7 @@ import {
   type HaproxyDiscoveryStatus,
   type HaproxyInstance,
   type HaproxyMetricPoint,
+  type HaproxyProtocolLive,
   type HaproxyRoute,
   type HaproxyServer,
   type HaproxyServerAction,
@@ -129,6 +134,10 @@ export function HaproxyPage() {
   const [compareRange, setCompareRange] = useState(60);
   const [compareMetric, setCompareMetric] = useState<ChartMetric>("req");
   const [busy, setBusy] = useState(false);
+  const [protocolLive, setProtocolLive] = useState<HaproxyProtocolLive | null>(
+    null,
+  );
+  const [protocolLiveBusy, setProtocolLiveBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const instances = useQuery({
     queryKey: ["haproxy", "instances"],
@@ -147,6 +156,11 @@ export function HaproxyPage() {
   const discoveredPending = (discovery.data ?? []).filter(
     isHaproxyMonitoringPending,
   );
+  const overviewLive = useQuery({
+    queryKey: ["haproxy", "overview-live"],
+    queryFn: getHaproxyOverviewLive,
+    refetchInterval: 5_000,
+  });
   const aggregateMetrics = useQuery({
     queryKey: [
       "haproxy",
@@ -155,16 +169,13 @@ export function HaproxyPage() {
       monitoredInstances.map((item) => item.id).join(","),
     ],
     queryFn: async () => {
-      const settled = await Promise.allSettled(
-        monitoredInstances.map((item) =>
-          getHaproxyMetrics(item.id, aggregateRange),
-        ),
-      );
-      return settled.flatMap((result, index) =>
-        result.status === "fulfilled"
-          ? [{ instance: monitoredInstances[index], points: result.value }]
-          : [],
-      );
+      const overview = await getHaproxyOverview(aggregateRange);
+      return overview.flatMap((entry) => {
+        const instance = monitoredInstances.find(
+          (item) => item.id === entry.instanceId,
+        );
+        return instance ? [{ instance, points: entry.points }] : [];
+      });
     },
     enabled: monitoredInstances.length > 0,
     refetchInterval: 60_000,
@@ -178,14 +189,35 @@ export function HaproxyPage() {
     queryFn: async (): Promise<
       { instance: HaproxyInstance; servers: HaproxyServer[] }[]
     > => {
-      const settled = await Promise.allSettled(
-        monitoredInstances.map((item) => getHaproxyServers(item.id)),
-      );
-      return settled.flatMap((result, index) =>
-        result.status === "fulfilled"
-          ? [{ instance: monitoredInstances[index], servers: result.value }]
-          : [],
-      );
+      const all = await getHaproxyGlobalServers();
+      const byInstance = new Map<number, HaproxyServer[]>();
+      for (const server of all) {
+        const instance = monitoredInstances.find(
+          (item) => item.id === server.instanceId,
+        );
+        if (!instance) continue;
+        const list = byInstance.get(server.instanceId) ?? [];
+        list.push({
+          id: server.id,
+          backend: server.backend,
+          server: server.server,
+          address: server.address,
+          status: server.status,
+          checkStatus: server.checkStatus,
+          weight: server.weight,
+          collectedAt: server.collectedAt,
+          applicationNames: [],
+          configured: server.configured,
+          runtime: server.runtime,
+          check: server.check,
+          backup: server.backup,
+        });
+        byInstance.set(server.instanceId, list);
+      }
+      return [...byInstance.entries()].flatMap(([id, servers]) => {
+        const instance = monitoredInstances.find((item) => item.id === id);
+        return instance ? [{ instance, servers }] : [];
+      });
     },
     enabled: monitoredInstances.length > 0,
     refetchInterval: 60_000,
@@ -425,6 +457,22 @@ export function HaproxyPage() {
       );
     } finally {
       setBusy(false);
+    }
+  };
+
+  const loadProtocolLive = async () => {
+    if (!selected) return;
+    setProtocolLiveBusy(true);
+    try {
+      setProtocolLive(await getHaproxyProtocolLive(selected.id));
+    } catch (cause) {
+      setMessage(
+        cause instanceof Error
+          ? cause.message
+          : t("haproxy.protocolLiveFailed"),
+      );
+    } finally {
+      setProtocolLiveBusy(false);
     }
   };
 
@@ -861,6 +909,13 @@ export function HaproxyPage() {
                 className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-medium text-amber-800"
               >
                 {discoveredPending.length}
+              </span>
+            )}
+            {(overviewLive.data?.length ?? 0) > 0 && (
+              <span className="rounded bg-emerald-100 px-1.5 py-0.5 text-[10px] font-medium text-emerald-800">
+                {t("haproxy.liveCount", {
+                  count: overviewLive.data?.length ?? 0,
+                })}
               </span>
             )}
           </span>
@@ -1446,6 +1501,24 @@ export function HaproxyPage() {
             </div>
           ) : tab === "protocol" ? (
             <div className="overflow-x-auto">
+              <div className="mb-2 flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => void loadProtocolLive()}
+                  disabled={protocolLiveBusy}
+                  className="rounded border border-slate-300 px-2 py-0.5 text-[10px] disabled:opacity-50"
+                >
+                  {t("haproxy.protocolLive")}
+                </button>
+              </div>
+              {protocolLive && (
+                <pre className="mb-2 max-h-64 overflow-auto bg-slate-50 p-2 text-[10px]">
+                  {[
+                    protocolLive.columns.join(","),
+                    ...protocolLive.rows.map((row) => row.join(",")),
+                  ].join("\n")}
+                </pre>
+              )}
               <table className="w-full text-left text-xs">
                 <thead className="border-b border-slate-200 text-slate-500">
                   <tr>
