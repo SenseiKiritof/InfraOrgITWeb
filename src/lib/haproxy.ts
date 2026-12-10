@@ -141,6 +141,71 @@ export function getHaproxyServers(id: number): Promise<HaproxyServer[]> {
   return apiFetch<HaproxyServer[]>(`/api/haproxy/instances/${id}/servers`);
 }
 
+export interface HaproxyGlobalServer {
+  instanceId: number;
+  id: number;
+  backend: string;
+  server: string;
+  address: string;
+  status: string;
+  checkStatus: string | null;
+  weight: number | null;
+  configured: boolean;
+  runtime: boolean;
+  check: string | null;
+  backup: boolean;
+  collectedAt: string;
+}
+
+export interface HaproxyGlobalMetrics {
+  instanceId: number;
+  name: string;
+  points: HaproxyMetricPoint[];
+}
+
+export interface HaproxyOverviewLive {
+  instanceId: number;
+  serverId: number;
+  name: string;
+  serverName: string;
+  at: string;
+  series: unknown[];
+  process: unknown;
+}
+
+export interface HaproxyProtocolLive {
+  at: string;
+  columns: string[];
+  rows: string[][];
+}
+
+export function getHaproxyGlobalServers(
+  serverId?: number,
+): Promise<HaproxyGlobalServer[]> {
+  const query = serverId === undefined ? "" : `?serverId=${serverId}`;
+  return apiFetch<HaproxyGlobalServer[]>(`/api/haproxy/servers${query}`);
+}
+
+export function getHaproxyOverview(
+  range: number,
+): Promise<HaproxyGlobalMetrics[]> {
+  return apiFetch<HaproxyGlobalMetrics[]>(
+    `/api/haproxy/overview?range=${range}`,
+  );
+}
+
+export function getHaproxyOverviewLive(): Promise<HaproxyOverviewLive[]> {
+  return apiFetch<HaproxyOverviewLive[]>("/api/haproxy/overview/live");
+}
+
+export function getHaproxyProtocolLive(
+  id: number,
+): Promise<HaproxyProtocolLive> {
+  return apiFetch<HaproxyProtocolLive>(
+    `/api/haproxy/instances/${id}/protocol/live`,
+  );
+}
+
 export interface HaproxyReload {
   id: string;
   reloadTimestamp: number;
