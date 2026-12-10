@@ -16,6 +16,8 @@ import {
   type HaproxyConfigInput,
   isConfigurationDrift,
   previewHaproxyChange,
+  previewHaproxyListenChange,
+  previewHaproxyRawChange,
   rollbackHaproxySnapshot,
   runHaproxyDiscovery,
   setHaproxyServerState,
@@ -172,6 +174,41 @@ describe("HAProxy change plans and snapshots", () => {
     expect(init.method).toBe("POST");
     expect(new Headers(init.headers).get("If-Match")).toBe("9");
     expect(JSON.parse(String(init.body))).toEqual(input);
+  });
+
+  it("previews a raw change with the raw body and If-Match", async () => {
+    const fetchMock = stub();
+    vi.stubGlobal("fetch", fetchMock);
+
+    await previewHaproxyRawChange(7, "global\n", "csrf", 9);
+
+    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(String(url)).toBe("/api/haproxy/instances/7/raw/changes/preview");
+    expect(init.method).toBe("POST");
+    expect(new Headers(init.headers).get("If-Match")).toBe("9");
+    expect(JSON.parse(String(init.body))).toEqual({ raw: "global\n" });
+  });
+
+  it("previews a listen change with name and block", async () => {
+    const fetchMock = stub();
+    vi.stubGlobal("fetch", fetchMock);
+
+    await previewHaproxyListenChange(
+      7,
+      "web",
+      "listen web\n  bind :80",
+      "csrf",
+      null,
+    );
+
+    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(String(url)).toBe("/api/haproxy/instances/7/listen/changes/preview");
+    expect(init.method).toBe("POST");
+    expect(new Headers(init.headers).get("If-Match")).toBeNull();
+    expect(JSON.parse(String(init.body))).toEqual({
+      name: "web",
+      block: "listen web\n  bind :80",
+    });
   });
 
   it("applies a plan by id without a body", async () => {

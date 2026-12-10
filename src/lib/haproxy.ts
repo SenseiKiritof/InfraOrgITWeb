@@ -718,6 +718,41 @@ export function previewHaproxyChange(
   );
 }
 
+export function previewHaproxyRawChange(
+  id: number,
+  raw: string,
+  csrf: string,
+  configurationVersion: number | null,
+): Promise<HaproxyChangePreview> {
+  return apiFetch<HaproxyChangePreview>(
+    `/api/haproxy/instances/${id}/raw/changes/preview`,
+    {
+      method: "POST",
+      body: JSON.stringify({ raw }),
+      headers: configHeaders(configurationVersion),
+    },
+    csrf,
+  );
+}
+
+export function previewHaproxyListenChange(
+  id: number,
+  name: string,
+  block: string,
+  csrf: string,
+  configurationVersion: number | null,
+): Promise<HaproxyChangePreview> {
+  return apiFetch<HaproxyChangePreview>(
+    `/api/haproxy/instances/${id}/listen/changes/preview`,
+    {
+      method: "POST",
+      body: JSON.stringify({ name, block }),
+      headers: configHeaders(configurationVersion),
+    },
+    csrf,
+  );
+}
+
 export function applyHaproxyChangePlan(
   planId: number,
   csrf: string,
