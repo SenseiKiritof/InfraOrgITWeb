@@ -790,6 +790,10 @@ const it = {
   "haproxy.adoptFailed": "Adozione del certificato non riuscita.",
   "haproxy.size": "Byte",
   "haproxy.noCertificates": "Nessun certificato.",
+  "haproxy.certificateKeyRequired":
+    "HAProxy non serve TLS senza chiave: il file deve contenere certificato e chiave privata.",
+  "haproxy.certificateForbidden":
+    "Il certificato è usato in un ambiente che non amministri: serve il ruolo ServerAdmin su quell'ambiente.",
   "haproxy.certificateUploaded": "Certificato salvato.",
   "haproxy.certificateDeleted": "Certificato eliminato.",
   "haproxy.certificateFailed": "Operazione sul certificato non riuscita.",
@@ -2496,6 +2500,10 @@ const en: Record<TranslationKey, string> = {
   "haproxy.adoptFailed": "Certificate adoption failed.",
   "haproxy.size": "Bytes",
   "haproxy.noCertificates": "No certificates.",
+  "haproxy.certificateKeyRequired":
+    "HAProxy cannot serve TLS without a key: the file must contain both the certificate and the private key.",
+  "haproxy.certificateForbidden":
+    "The certificate is used in an environment you do not administer: ServerAdmin is required there.",
   "haproxy.certificateUploaded": "Certificate saved.",
   "haproxy.certificateDeleted": "Certificate deleted.",
   "haproxy.certificateFailed": "Certificate operation failed.",
