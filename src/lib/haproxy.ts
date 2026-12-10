@@ -538,6 +538,40 @@ export function deleteHaproxyCluster(
   );
 }
 
+export interface HaproxyRouteBinding {
+  id: number;
+  haproxyInstanceId: number;
+  instanceName: string;
+  haproxyRouteSnapshotId: number;
+  host: string;
+  path: string;
+  backend: string;
+  proxyRouteId: number | null;
+  proxyRouteRoute: string | null;
+  proxyRouteVirtualHost: string | null;
+  applicationId: number | null;
+  status: "Suggested" | "Confirmed" | "Ignored";
+  decidedBy: string | null;
+  decidedAt: string | null;
+}
+
+export function getHaproxyBindings(): Promise<HaproxyRouteBinding[]> {
+  return apiFetch<HaproxyRouteBinding[]>("/api/haproxy/bindings");
+}
+
+export function decideHaproxyBinding(
+  bindingId: number,
+  status: "Confirmed" | "Ignored",
+  proxyRouteId: number | null,
+  csrf: string,
+): Promise<void> {
+  return apiFetch<void>(
+    `/api/haproxy/bindings/${bindingId}`,
+    { method: "PUT", body: JSON.stringify({ status, proxyRouteId }) },
+    csrf,
+  );
+}
+
 export interface HaproxyClusterNodePreview {
   instanceId: number;
   instanceName: string;
