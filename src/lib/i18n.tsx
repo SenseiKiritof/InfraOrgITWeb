@@ -782,6 +782,11 @@ const it = {
   "haproxy.expires": "Scadenza",
   "haproxy.expiring7": "Scade entro 7 giorni",
   "haproxy.expiring30": "Scade entro 30 giorni",
+  "haproxy.adoptCertificate": "Adotta nel catalogo",
+  "haproxy.adoptConfirm":
+    "Adottare {name} nel catalogo certificati? Verrà salvato solo il certificato pubblico.",
+  "haproxy.adoptOk": "Certificato adottato nel catalogo.",
+  "haproxy.adoptFailed": "Adozione del certificato non riuscita.",
   "haproxy.size": "Byte",
   "haproxy.noCertificates": "Nessun certificato.",
   "haproxy.certificateUploaded": "Certificato salvato.",
@@ -2408,6 +2413,11 @@ const en: Record<TranslationKey, string> = {
   "haproxy.expires": "Expires",
   "haproxy.expiring7": "Expires within 7 days",
   "haproxy.expiring30": "Expires within 30 days",
+  "haproxy.adoptCertificate": "Adopt into catalog",
+  "haproxy.adoptConfirm":
+    "Adopt {name} into the certificate catalog? Only the public certificate will be stored.",
+  "haproxy.adoptOk": "Certificate adopted into the catalog.",
+  "haproxy.adoptFailed": "Certificate adoption failed.",
   "haproxy.size": "Bytes",
   "haproxy.noCertificates": "No certificates.",
   "haproxy.certificateUploaded": "Certificate saved.",

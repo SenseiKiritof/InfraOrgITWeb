@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "./api";
 import {
+  adoptHaproxyCertificate,
   applyHaproxyRaw,
   createHaproxyInstance,
   deleteHaproxyInstance,
@@ -330,5 +331,37 @@ describe("HAProxy global metrics endpoints", () => {
     await getHaproxyProtocolLive(7);
     const [url] = fetchMock.mock.calls[0] as [string, RequestInit];
     expect(String(url)).toBe("/api/haproxy/instances/7/protocol/live");
+  });
+});
+
+describe("HAProxy certificate adoption", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("posts the adoption for one storage certificate", async () => {
+    const fetchMock = vi.fn(
+      async (_input: RequestInfo | URL, _init?: RequestInit) =>
+        new Response(
+          JSON.stringify({
+            certificateId: 5,
+            thumbprint: "abc",
+            created: true,
+          }),
+          {
+            status: 200,
+            headers: { "Content-Type": "application/json" },
+          },
+        ),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    await adoptHaproxyCertificate(7, "app cert.pem", "csrf");
+
+    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(String(url)).toBe(
+      "/api/haproxy/instances/7/certificates/app%20cert.pem/adopt",
+    );
+    expect(init.method).toBe("POST");
   });
 });
