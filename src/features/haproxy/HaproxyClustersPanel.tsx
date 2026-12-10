@@ -11,6 +11,7 @@ import {
   updateHaproxyCluster,
 } from "../../lib/haproxy";
 import { useI18n } from "../../lib/i18n";
+import { HaproxyBindingsPanel } from "./HaproxyBindingsPanel";
 
 /**
  * Cluster view: mode, VIP and notes, rename and delete, the per-node outcome of
@@ -88,148 +89,155 @@ export function HaproxyClustersPanel({
   const items = clusters.data ?? [];
 
   return (
-    <section className="space-y-3">
-      <div className="flex items-center justify-between">
-        <h3 className="text-sm font-semibold">{t("haproxy.clustersTitle")}</h3>
-        {!canOperate && (
-          <span className="text-xs text-slate-500">
-            {t("haproxy.clustersReadOnly")}
-          </span>
-        )}
-      </div>
-      {message && (
-        <p className="rounded bg-slate-100 px-3 py-2 text-xs">{message}</p>
-      )}
-      {items.length === 0 ? (
-        <p className="text-xs text-slate-500">{t("haproxy.clustersEmpty")}</p>
-      ) : (
-        <div className="space-y-2">
-          {items.map((cluster) => {
-            const nodes = instances.filter(
-              (instance) => instance.clusterId === cluster.id,
-            );
-            return (
-              <article
-                key={cluster.id}
-                className="rounded border border-slate-200 p-3"
-              >
-                <header className="flex flex-wrap items-center gap-2">
-                  <strong className="text-sm">{cluster.name}</strong>
-                  <span className="rounded bg-slate-100 px-2 py-0.5 text-[11px]">
-                    {cluster.mode === "active-passive"
-                      ? t("haproxy.clusterModeActivePassive")
-                      : t("haproxy.clusterModeActiveActive")}
-                  </span>
-                  {cluster.divergent && (
-                    <span
-                      className="rounded bg-amber-100 px-2 py-0.5 text-[11px] font-medium text-amber-900"
-                      title={t("haproxy.clusterDivergentHint")}
-                    >
-                      {t("haproxy.clusterDivergent")}
-                    </span>
-                  )}
-                  <span className="text-[11px] text-slate-500">
-                    {cluster.instanceCount} {t("haproxy.clusterNodes")}
-                  </span>
-                  {cluster.vip && (
-                    <span className="text-[11px] text-slate-500">
-                      VIP {cluster.vip}
-                    </span>
-                  )}
-                </header>
-                {cluster.notes && (
-                  <p className="mt-1 text-xs text-slate-600">{cluster.notes}</p>
-                )}
-                <p className="mt-1 text-[11px] text-slate-500">
-                  {nodes.map((node) => node.name).join(", ") ||
-                    t("haproxy.clustersNoNodes")}
-                </p>
-                {canOperate && (
-                  <div className="mt-2 flex flex-wrap gap-2">
-                    <button
-                      type="button"
-                      className="rounded border border-slate-300 px-2 py-1 text-xs"
-                      onClick={() => {
-                        setMessage(null);
-                        setEditing({ ...cluster });
-                      }}
-                    >
-                      {t("common.edit")}
-                    </button>
-                    <button
-                      type="button"
-                      className="rounded border border-red-300 px-2 py-1 text-xs text-red-700"
-                      onClick={() => {
-                        if (
-                          window.confirm(
-                            t("haproxy.clusterDeleteConfirm").replace(
-                              "{name}",
-                              cluster.name,
-                            ),
-                          )
-                        ) {
-                          remove.mutate(cluster.id);
-                        }
-                      }}
-                    >
-                      {t("common.delete")}
-                    </button>
-                    <button
-                      type="button"
-                      className="rounded border border-slate-300 px-2 py-1 text-xs"
-                      onClick={() => {
-                        setMessage(null);
-                        setActionCluster(cluster);
-                      }}
-                    >
-                      {t("haproxy.clusterRuntimeAction")}
-                    </button>
-                    <button
-                      type="button"
-                      className="rounded bg-slate-900 px-2 py-1 text-xs text-white"
-                      onClick={() => onApplyPlan(cluster)}
-                    >
-                      {t("haproxy.clusterApply")}
-                    </button>
-                  </div>
-                )}
-                {latestPlanId !== null &&
-                  planNodes !== null &&
-                  cluster.divergent && (
-                    <ul className="mt-2 space-y-1 text-[11px]">
-                      {planNodes.map((node) => (
-                        <li key={node.instanceId}>
-                          {node.instanceName}: {node.nodeState}
-                          {node.error ? ` — ${node.error}` : ""}
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-              </article>
-            );
-          })}
-        </div>
-      )}
-      {editing && (
-        <ClusterEditDialog
-          cluster={editing}
-          busy={save.isPending}
-          onChange={setEditing}
-          onCancel={() => setEditing(null)}
-          onSave={() => save.mutate(editing)}
-        />
-      )}
-      {actionCluster && (
-        <ClusterActionDialog
-          cluster={actionCluster}
-          instances={instances.filter(
-            (instance) => instance.clusterId === actionCluster.id,
+    <div className="space-y-6">
+      <section className="space-y-3">
+        <div className="flex items-center justify-between">
+          <h3 className="text-sm font-semibold">
+            {t("haproxy.clustersTitle")}
+          </h3>
+          {!canOperate && (
+            <span className="text-xs text-slate-500">
+              {t("haproxy.clustersReadOnly")}
+            </span>
           )}
-          csrf={csrf}
-          onClose={() => setActionCluster(null)}
-        />
-      )}
-    </section>
+        </div>
+        {message && (
+          <p className="rounded bg-slate-100 px-3 py-2 text-xs">{message}</p>
+        )}
+        {items.length === 0 ? (
+          <p className="text-xs text-slate-500">{t("haproxy.clustersEmpty")}</p>
+        ) : (
+          <div className="space-y-2">
+            {items.map((cluster) => {
+              const nodes = instances.filter(
+                (instance) => instance.clusterId === cluster.id,
+              );
+              return (
+                <article
+                  key={cluster.id}
+                  className="rounded border border-slate-200 p-3"
+                >
+                  <header className="flex flex-wrap items-center gap-2">
+                    <strong className="text-sm">{cluster.name}</strong>
+                    <span className="rounded bg-slate-100 px-2 py-0.5 text-[11px]">
+                      {cluster.mode === "active-passive"
+                        ? t("haproxy.clusterModeActivePassive")
+                        : t("haproxy.clusterModeActiveActive")}
+                    </span>
+                    {cluster.divergent && (
+                      <span
+                        className="rounded bg-amber-100 px-2 py-0.5 text-[11px] font-medium text-amber-900"
+                        title={t("haproxy.clusterDivergentHint")}
+                      >
+                        {t("haproxy.clusterDivergent")}
+                      </span>
+                    )}
+                    <span className="text-[11px] text-slate-500">
+                      {cluster.instanceCount} {t("haproxy.clusterNodes")}
+                    </span>
+                    {cluster.vip && (
+                      <span className="text-[11px] text-slate-500">
+                        VIP {cluster.vip}
+                      </span>
+                    )}
+                  </header>
+                  {cluster.notes && (
+                    <p className="mt-1 text-xs text-slate-600">
+                      {cluster.notes}
+                    </p>
+                  )}
+                  <p className="mt-1 text-[11px] text-slate-500">
+                    {nodes.map((node) => node.name).join(", ") ||
+                      t("haproxy.clustersNoNodes")}
+                  </p>
+                  {canOperate && (
+                    <div className="mt-2 flex flex-wrap gap-2">
+                      <button
+                        type="button"
+                        className="rounded border border-slate-300 px-2 py-1 text-xs"
+                        onClick={() => {
+                          setMessage(null);
+                          setEditing({ ...cluster });
+                        }}
+                      >
+                        {t("common.edit")}
+                      </button>
+                      <button
+                        type="button"
+                        className="rounded border border-red-300 px-2 py-1 text-xs text-red-700"
+                        onClick={() => {
+                          if (
+                            window.confirm(
+                              t("haproxy.clusterDeleteConfirm").replace(
+                                "{name}",
+                                cluster.name,
+                              ),
+                            )
+                          ) {
+                            remove.mutate(cluster.id);
+                          }
+                        }}
+                      >
+                        {t("common.delete")}
+                      </button>
+                      <button
+                        type="button"
+                        className="rounded border border-slate-300 px-2 py-1 text-xs"
+                        onClick={() => {
+                          setMessage(null);
+                          setActionCluster(cluster);
+                        }}
+                      >
+                        {t("haproxy.clusterRuntimeAction")}
+                      </button>
+                      <button
+                        type="button"
+                        className="rounded bg-slate-900 px-2 py-1 text-xs text-white"
+                        onClick={() => onApplyPlan(cluster)}
+                      >
+                        {t("haproxy.clusterApply")}
+                      </button>
+                    </div>
+                  )}
+                  {latestPlanId !== null &&
+                    planNodes !== null &&
+                    cluster.divergent && (
+                      <ul className="mt-2 space-y-1 text-[11px]">
+                        {planNodes.map((node) => (
+                          <li key={node.instanceId}>
+                            {node.instanceName}: {node.nodeState}
+                            {node.error ? ` — ${node.error}` : ""}
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                </article>
+              );
+            })}
+          </div>
+        )}
+        {editing && (
+          <ClusterEditDialog
+            cluster={editing}
+            busy={save.isPending}
+            onChange={setEditing}
+            onCancel={() => setEditing(null)}
+            onSave={() => save.mutate(editing)}
+          />
+        )}
+        {actionCluster && (
+          <ClusterActionDialog
+            cluster={actionCluster}
+            instances={instances.filter(
+              (instance) => instance.clusterId === actionCluster.id,
+            )}
+            csrf={csrf}
+            onClose={() => setActionCluster(null)}
+          />
+        )}
+      </section>
+      <HaproxyBindingsPanel canOperate={canOperate} />
+    </div>
   );
 }
 
