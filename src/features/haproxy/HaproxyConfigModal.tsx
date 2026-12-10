@@ -11,6 +11,7 @@ import {
   type HaproxyRoute,
   isConfigurationDrift,
   previewHaproxyChange,
+  previewHaproxyClusterChange,
   updateHaproxyRoute,
 } from "../../lib/haproxy";
 import { type TranslationKey, useI18n } from "../../lib/i18n";
@@ -65,6 +66,7 @@ export function HaproxyConfigModal({
   configurationVersion,
   onClose,
   onApplied,
+  onClusterPlan,
 }: {
   instance: HaproxyInstance;
   routes: HaproxyRoute[];
@@ -79,6 +81,7 @@ export function HaproxyConfigModal({
   configurationVersion: number | null;
   onClose: () => void;
   onApplied: () => void;
+  onClusterPlan?: (planId: number | null) => void;
 }) {
   const { t } = useI18n();
   const isEdit = Boolean(route);
@@ -273,13 +276,34 @@ export function HaproxyConfigModal({
         sslCertificate: newFrontend && bindSsl ? sslCertificate : null,
         alpn: newFrontend && bindSsl ? alpn || null : null,
       };
-      const preview = await previewHaproxyChange(
-        instance.id,
-        input,
-        csrf,
-        configurationVersion,
-      );
-      setPlan(preview);
+      const preview =
+        instance.clusterId !== null
+          ? await previewHaproxyClusterChange(
+              instance.id,
+              instance.clusterId,
+              input,
+              csrf,
+              configurationVersion,
+            )
+          : await previewHaproxyChange(
+              instance.id,
+              input,
+              csrf,
+              configurationVersion,
+            );
+      if ("nodes" in preview) {
+        const first = preview.nodes[0];
+        setPlan({
+          planId: preview.planId,
+          expiresAt: preview.expiresAt,
+          diff: first?.diff ?? [],
+          warnings: preview.nodes.flatMap((node) => node.warnings),
+        });
+        onClusterPlan?.(preview.planId);
+      } else {
+        setPlan(preview);
+        onClusterPlan?.(null);
+      }
     } catch (cause) {
       if (isConfigurationDrift(cause)) {
         setError(t("haproxy.configurationDrift"));
