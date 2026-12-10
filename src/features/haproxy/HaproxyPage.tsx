@@ -9,6 +9,7 @@ import {
 import { Link } from "react-router-dom";
 import { useAuth } from "../../app/AuthProvider";
 import { PageHeaderSlot } from "../../components/PageHeaderSlot";
+import { ApiError } from "../../lib/api";
 import {
   type CertificateTarget,
   getCertificateOverview,
@@ -463,9 +464,7 @@ export function HaproxyPage() {
       await certificates.refetch();
       setMessage(t("haproxy.certificateUploaded"));
     } catch (cause) {
-      setMessage(
-        cause instanceof Error ? cause.message : t("haproxy.certificateFailed"),
-      );
+      setMessage(certificateErrorMessage(cause, t));
     } finally {
       setBusy(false);
     }
@@ -480,9 +479,7 @@ export function HaproxyPage() {
       await certificates.refetch();
       setMessage(t("haproxy.certificateUploaded"));
     } catch (cause) {
-      setMessage(
-        cause instanceof Error ? cause.message : t("haproxy.certificateFailed"),
-      );
+      setMessage(certificateErrorMessage(cause, t));
     } finally {
       setBusy(false);
     }
@@ -2784,6 +2781,26 @@ export function HaproxyPage() {
       )}
     </section>
   );
+}
+
+/**
+ * The certificate upload and replace have two failure modes with their own
+ * message: a PEM without a private key (400 private_key_required) and a
+ * certificate shared with an environment the caller does not administer (403).
+ * Everything else keeps the API message.
+ */
+export function certificateErrorMessage(
+  cause: unknown,
+  t: (key: TranslationKey, params?: Record<string, string | number>) => string,
+): string {
+  if (cause instanceof ApiError) {
+    if (cause.code === "private_key_required")
+      return t("haproxy.certificateKeyRequired");
+    if (cause.status === 403) return t("haproxy.certificateForbidden");
+  }
+  return cause instanceof Error
+    ? cause.message
+    : t("haproxy.certificateFailed");
 }
 
 function Kpi({ label, value }: { label: string; value: string }) {
