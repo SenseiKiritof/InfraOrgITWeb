@@ -35,6 +35,8 @@ import {
   getHaproxyRoutes,
   getHaproxyServers,
   getHaproxySnapshots,
+  type HaproxyCluster,
+  type HaproxyClusterNodeResult,
   type HaproxyConfiguration,
   type HaproxyDiscoveryStatus,
   type HaproxyInstance,
@@ -66,6 +68,8 @@ import {
 } from "../../lib/i18n";
 import { useIsSystemAdmin, useServerAccess } from "../../lib/useServerAccess";
 import { summarizeBulkAction } from "./bulkSummary";
+import { HaproxyClusterApplyDialog } from "./HaproxyClusterApplyDialog";
+import { HaproxyClustersPanel } from "./HaproxyClustersPanel";
 import { HaproxyConfigModal } from "./HaproxyConfigModal";
 import { HaproxyConfigurationPanel } from "./HaproxyConfigurationPanel";
 import { HaproxyServerActionSelect } from "./HaproxyServerActionSelect";
@@ -100,8 +104,19 @@ export function HaproxyPage() {
   const [configOpen, setConfigOpen] = useState(false);
   const [editRoute, setEditRoute] = useState<HaproxyRoute | null>(null);
   const [tab, setTab] = useState<
-    "overview" | "routes" | "servers" | "certificates" | "protocol" | "config"
+    | "overview"
+    | "routes"
+    | "servers"
+    | "certificates"
+    | "protocol"
+    | "config"
+    | "clusters"
   >("overview");
+  const [clusterApply, setClusterApply] = useState<HaproxyCluster | null>(null);
+  const [clusterPlanId, setClusterPlanId] = useState<number | null>(null);
+  const [clusterPlanNodes, setClusterPlanNodes] = useState<
+    HaproxyClusterNodeResult[] | null
+  >(null);
   const [range, setRange] = useState(60);
   const [aggregateRange, setAggregateRange] = useState(60);
   const [routeFilters, setRouteFilters] = useState({
@@ -1390,6 +1405,13 @@ export function HaproxyPage() {
               >
                 {t("haproxy.configuration")}
               </button>
+              <button
+                type="button"
+                onClick={() => setTab("clusters")}
+                className={`rounded px-3 py-1 text-xs ${tab === "clusters" ? "bg-slate-900 text-white" : ""}`}
+              >
+                {t("haproxy.clustersTitle")}
+              </button>
             </div>
             {(tab === "routes" || tab === "servers") && (
               <span className="text-xs text-slate-500">
@@ -1410,7 +1432,15 @@ export function HaproxyPage() {
             )}
           </div>
 
-          {tab === "overview" ? (
+          {tab === "clusters" ? (
+            <HaproxyClustersPanel
+              instances={instances.data ?? []}
+              canOperate={canConfig}
+              latestPlanId={clusterPlanId}
+              planNodes={clusterPlanNodes}
+              onApplyPlan={(cluster) => setClusterApply(cluster)}
+            />
+          ) : tab === "overview" ? (
             <div className="space-y-3">
               <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
                 <Kpi
@@ -2738,6 +2768,18 @@ export function HaproxyPage() {
             setEditRoute(null);
           }}
           onApplied={handleConfigApplied}
+          onClusterPlan={setClusterPlanId}
+        />
+      )}
+
+      {clusterApply && (
+        <HaproxyClusterApplyDialog
+          cluster={clusterApply}
+          instances={instances.data ?? []}
+          planId={clusterPlanId}
+          csrf={csrf}
+          onClose={() => setClusterApply(null)}
+          onApplied={(nodes) => setClusterPlanNodes(nodes)}
         />
       )}
     </section>

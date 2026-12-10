@@ -61,6 +61,8 @@ export interface HaproxyInstance {
   serverApplicationId: number | null;
   clusterId: number | null;
   clusterName: string | null;
+  /** HaRole of the linked ServerApplication: Primary or Secondary. */
+  haRole?: string | null;
   name: string;
   baseUrl: string;
   transport: string;
@@ -484,6 +486,8 @@ export interface HaproxyCluster {
   vip: string | null;
   notes: string | null;
   instanceCount: number;
+  divergent: boolean;
+  lastPlanId: number | null;
 }
 
 export function getHaproxyClusters(): Promise<HaproxyCluster[]> {
@@ -494,18 +498,133 @@ export function createHaproxyCluster(
   providerEnvironmentId: number,
   name: string,
   csrfToken: string,
+  mode: HaproxyCluster["mode"] = "active-active",
+  vip: string | null = null,
+  notes: string | null = null,
 ): Promise<HaproxyCluster> {
   return apiFetch<HaproxyCluster>(
     "/api/haproxy/clusters",
     {
       method: "POST",
-      body: JSON.stringify({
-        providerEnvironmentId,
-        name,
-        mode: "active-active",
-        vip: null,
-        notes: null,
-      }),
+      body: JSON.stringify({ providerEnvironmentId, name, mode, vip, notes }),
+    },
+    csrfToken,
+  );
+}
+
+export function updateHaproxyCluster(
+  id: number,
+  name: string,
+  mode: HaproxyCluster["mode"],
+  vip: string | null,
+  notes: string | null,
+  csrfToken: string,
+): Promise<HaproxyCluster> {
+  return apiFetch<HaproxyCluster>(
+    `/api/haproxy/clusters/${id}`,
+    { method: "PUT", body: JSON.stringify({ name, mode, vip, notes }) },
+    csrfToken,
+  );
+}
+
+export function deleteHaproxyCluster(
+  id: number,
+  csrfToken: string,
+): Promise<void> {
+  return apiFetch<void>(
+    `/api/haproxy/clusters/${id}`,
+    { method: "DELETE" },
+    csrfToken,
+  );
+}
+
+export interface HaproxyClusterNodePreview {
+  instanceId: number;
+  instanceName: string;
+  diff: HaproxyChangeDiffLine[];
+  warnings: string[];
+}
+
+export function previewHaproxyClusterChange(
+  instanceId: number,
+  clusterId: number,
+  input: HaproxyConfigInput,
+  csrf: string,
+  configurationVersion: number | null,
+): Promise<{
+  planId: number;
+  expiresAt: string;
+  nodes: HaproxyClusterNodePreview[];
+}> {
+  return apiFetch(
+    `/api/haproxy/instances/${instanceId}/changes/preview?clusterId=${clusterId}`,
+    {
+      method: "POST",
+      body: JSON.stringify(input),
+      headers: configHeaders(configurationVersion),
+    },
+    csrf,
+  );
+}
+
+export interface HaproxyClusterNodeResult {
+  instanceId: number;
+  instanceName: string;
+  nodeState: string;
+  error: string | null;
+}
+
+export interface HaproxyClusterPlan {
+  planId: number;
+  clusterId: number;
+  status: string;
+  expiresAt: string;
+  nodes: HaproxyClusterNodeResult[];
+}
+
+export function applyHaproxyClusterPlan(
+  planId: number,
+  canaryInstanceId: number | null,
+  healthCheckTimeoutSeconds: number | null,
+  csrfToken: string,
+): Promise<HaproxyClusterPlan> {
+  const query = new URLSearchParams();
+  if (canaryInstanceId !== null)
+    query.set("canaryInstanceId", String(canaryInstanceId));
+  if (healthCheckTimeoutSeconds !== null)
+    query.set("healthCheckTimeoutSeconds", String(healthCheckTimeoutSeconds));
+  const suffix = query.toString() === "" ? "" : `?${query.toString()}`;
+  return apiFetch<HaproxyClusterPlan>(
+    `/api/haproxy/changes/${planId}/apply${suffix}`,
+    { method: "POST" },
+    csrfToken,
+  );
+}
+
+export interface HaproxyClusterActionNode {
+  instanceId: number;
+  instanceName: string;
+  succeeded: boolean;
+  error: string | null;
+}
+
+export function runHaproxyClusterAction(
+  clusterId: number,
+  backend: string,
+  server: string,
+  action: string,
+  instanceId: number | null,
+  csrfToken: string,
+): Promise<{
+  clusterId: number;
+  activeInstanceId: number | null;
+  nodes: HaproxyClusterActionNode[];
+}> {
+  return apiFetch(
+    `/api/haproxy/clusters/${clusterId}/status`,
+    {
+      method: "POST",
+      body: JSON.stringify({ backend, server, action, instanceId }),
     },
     csrfToken,
   );
