@@ -34,6 +34,7 @@ import {
   getHaproxyRaw,
   getHaproxyRoutes,
   getHaproxyServers,
+  getHaproxySnapshots,
   type HaproxyConfiguration,
   type HaproxyDiscoveryStatus,
   type HaproxyInstance,
@@ -46,6 +47,7 @@ import {
   isHaproxyMonitoringPending,
   refreshHaproxyInstance,
   replaceHaproxyCertificate,
+  rollbackHaproxySnapshot,
   runHaproxyDiscovery,
   setHaproxyMonitoring,
   setHaproxyServerState,
@@ -329,6 +331,32 @@ export function HaproxyPage() {
       setBusy(false);
     }
   };
+  const rollbackSnapshot = async (snapshotId: number) => {
+    if (!selected || !canConfig || busy) return;
+    if (!window.confirm(t("haproxy.snapshotRollbackConfirm"))) return;
+    setBusy(true);
+    setMessage(null);
+    try {
+      const raw = await getHaproxyRaw(selected.id);
+      await rollbackHaproxySnapshot(snapshotId, csrf, raw.configurationVersion);
+      void queryClient.invalidateQueries({ queryKey: ["haproxy"] });
+      void refreshHaproxyInstance(selected.id, csrf).catch(() => undefined);
+      setMessage(t("haproxy.snapshotRolledBack"));
+    } catch (cause) {
+      if (isConfigurationDrift(cause)) {
+        setMessage(t("haproxy.configurationDrift"));
+        void queryClient.invalidateQueries({ queryKey: ["haproxy"] });
+      } else {
+        setMessage(
+          cause instanceof Error
+            ? cause.message
+            : t("haproxy.snapshotRollbackFailed"),
+        );
+      }
+    } finally {
+      setBusy(false);
+    }
+  };
   const routes = useQuery({
     queryKey: ["haproxy", "routes", selected?.id],
     queryFn: () => getHaproxyRoutes(selected?.id ?? 0),
@@ -372,6 +400,11 @@ export function HaproxyPage() {
     queryKey: ["haproxy", "configuration", selected?.id],
     queryFn: () => getHaproxyConfiguration(selected?.id ?? 0),
     enabled: selected !== undefined && (tab === "config" || configOpen),
+  });
+  const snapshots = useQuery({
+    queryKey: ["haproxy", "snapshots", selected?.id],
+    queryFn: () => getHaproxySnapshots(selected?.id ?? 0),
+    enabled: selected !== undefined && tab === "config",
   });
   const deployments = useQuery({
     queryKey: ["haproxy", "deployments", selected?.id],
@@ -1835,17 +1868,63 @@ export function HaproxyPage() {
               </div>
             </div>
           ) : tab === "config" ? (
-            <HaproxyConfigurationPanel
-              instanceId={selected.id}
-              instanceName={selected.name}
-              configuration={configuration.data ?? emptyConfiguration}
-              loading={configuration.isLoading}
-              error={configurationError}
-              canManage={canConfig}
-              certificates={certificates.data ?? []}
-              csrf={csrf}
-              onApplied={handleConfigApplied}
-            />
+            <div className="space-y-4">
+              <HaproxyConfigurationPanel
+                instanceId={selected.id}
+                instanceName={selected.name}
+                configuration={configuration.data ?? emptyConfiguration}
+                loading={configuration.isLoading}
+                error={configurationError}
+                canManage={canConfig}
+                certificates={certificates.data ?? []}
+                csrf={csrf}
+                onApplied={handleConfigApplied}
+              />
+              <div className="space-y-2 rounded-md border border-slate-200 bg-white p-3">
+                <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+                  {t("haproxy.snapshots")}
+                </p>
+                {message && <p className="text-xs text-slate-600">{message}</p>}
+                {(snapshots.data ?? []).length === 0 ? (
+                  <p className="text-xs text-slate-500">—</p>
+                ) : (
+                  <table className="w-full text-left text-xs">
+                    <tbody>
+                      {(snapshots.data ?? []).map((snapshot) => (
+                        <tr
+                          key={snapshot.id}
+                          className="border-b border-slate-100"
+                        >
+                          <td className="px-2 py-1">
+                            {formatDateTime(snapshot.createdAt, language)}
+                          </td>
+                          <td className="px-2 py-1">
+                            {snapshot.configurationVersion ?? "—"}
+                          </td>
+                          <td className="px-2 py-1">
+                            {snapshot.reason ?? "—"}
+                          </td>
+                          <td className="px-2 py-1 text-right">
+                            {canConfig && (
+                              <button
+                                type="button"
+                                disabled={busy}
+                                onClick={() =>
+                                  void rollbackSnapshot(snapshot.id)
+                                }
+                                className="rounded border border-slate-300 px-2 py-0.5 disabled:opacity-40"
+                              >
+                                {t("haproxy.snapshotRollback")}
+                              </button>
+                            )}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                )}
+              </div>
+            </div>
           ) : (
             <div className="space-y-2">
               {tab === "servers" && (
