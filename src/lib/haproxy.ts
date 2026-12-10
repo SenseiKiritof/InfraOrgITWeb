@@ -538,6 +538,11 @@ export function deleteHaproxyCluster(
   );
 }
 
+export interface HaproxyBindingProject {
+  id: number;
+  name: string;
+}
+
 export interface HaproxyRouteBinding {
   id: number;
   haproxyInstanceId: number;
@@ -553,6 +558,37 @@ export interface HaproxyRouteBinding {
   status: "Suggested" | "Confirmed" | "Ignored";
   decidedBy: string | null;
   decidedAt: string | null;
+  /** Progetti derivati da ApplicationEnvironment.Hostname + Project.Applications. */
+  projects: HaproxyBindingProject[];
+  projectUnmatched: boolean;
+}
+
+/** A ProxyRoute the admin can assign to a binding. */
+export interface HaproxyRouteChoice {
+  id: number;
+  route: string;
+  virtualHost: string | null;
+}
+
+export function getHaproxyRouteChoices(
+  query: string,
+): Promise<HaproxyRouteChoice[]> {
+  const suffix =
+    query.trim() === "" ? "" : `?query=${encodeURIComponent(query.trim())}`;
+  return apiFetch<HaproxyRouteChoice[]>(
+    `/api/haproxy/bindings/routes${suffix}`,
+  );
+}
+
+export function confirmHaproxyBindings(
+  bindingIds: number[],
+  csrf: string,
+): Promise<{ confirmed: number; skipped: number }> {
+  return apiFetch<{ confirmed: number; skipped: number }>(
+    "/api/haproxy/bindings/confirm",
+    { method: "POST", body: JSON.stringify({ bindingIds }) },
+    csrf,
+  );
 }
 
 export function getHaproxyBindings(): Promise<HaproxyRouteBinding[]> {

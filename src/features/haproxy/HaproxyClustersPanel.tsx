@@ -11,7 +11,6 @@ import {
   updateHaproxyCluster,
 } from "../../lib/haproxy";
 import { useI18n } from "../../lib/i18n";
-import { HaproxyBindingsPanel } from "./HaproxyBindingsPanel";
 
 /**
  * Cluster view: mode, VIP and notes, rename and delete, the per-node outcome of
@@ -236,7 +235,6 @@ export function HaproxyClustersPanel({
           />
         )}
       </section>
-      <HaproxyBindingsPanel canOperate={canOperate} />
     </div>
   );
 }

@@ -14,6 +14,7 @@ import {
   setHaproxyMonitoring,
 } from "../../lib/haproxy";
 import { type TranslationKey, useI18n } from "../../lib/i18n";
+import { HaproxyBindingsPanel } from "./HaproxyBindingsPanel";
 import { HaproxyInstanceForm } from "./HaproxyInstanceForm";
 
 const statusKey: Record<HaproxyDiscoveryStatus, TranslationKey> = {
@@ -314,6 +315,13 @@ export function HaproxyServerCard({
       ))}
 
       {message && <p className="text-xs text-slate-600">{message}</p>}
+
+      {list.length > 0 && (
+        <HaproxyBindingsPanel
+          instanceIds={list.map((instance) => instance.id)}
+          canOperate={isSystemAdmin}
+        />
+      )}
     </section>
   );
 }
