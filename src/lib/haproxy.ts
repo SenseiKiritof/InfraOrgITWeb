@@ -407,6 +407,24 @@ export interface HaproxyCertificate {
   notAfter: string | null;
   size: number;
   collectedAt: string;
+  expiring30: boolean;
+  expiring7: boolean;
+}
+
+export function adoptHaproxyCertificate(
+  id: number,
+  name: string,
+  csrfToken: string,
+): Promise<{ certificateId: number; thumbprint: string; created: boolean }> {
+  return apiFetch<{
+    certificateId: number;
+    thumbprint: string;
+    created: boolean;
+  }>(
+    `/api/haproxy/instances/${id}/certificates/${encodeURIComponent(name)}/adopt`,
+    { method: "POST" },
+    csrfToken,
+  );
 }
 
 export function getHaproxyCertificates(

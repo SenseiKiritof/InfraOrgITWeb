@@ -15,6 +15,7 @@ import {
 } from "../../lib/certificates";
 import { formatDateTime } from "../../lib/format";
 import {
+  adoptHaproxyCertificate,
   deleteHaproxyCertificate,
   deleteHaproxyRoute,
   getHaproxyCertificates,
@@ -473,6 +474,29 @@ export function HaproxyPage() {
       );
     } finally {
       setProtocolLiveBusy(false);
+    }
+  };
+
+  const adoptCertificate = async (name: string) => {
+    if (!selected || !canConfig) return;
+    if (!window.confirm(t("haproxy.adoptConfirm", { name }))) return;
+    setBusy(true);
+    setMessage(null);
+    try {
+      await adoptHaproxyCertificate(
+        selected.id,
+        name,
+        session?.csrfToken ?? "",
+      );
+      await queryClient.invalidateQueries({ queryKey: ["haproxy"] });
+      await queryClient.invalidateQueries({ queryKey: ["certificates"] });
+      setMessage(t("haproxy.adoptOk"));
+    } catch (cause) {
+      setMessage(
+        cause instanceof Error ? cause.message : t("haproxy.adoptFailed"),
+      );
+    } finally {
+      setBusy(false);
     }
   };
 
@@ -1724,6 +1748,23 @@ export function HaproxyPage() {
                             {certificate.notAfter
                               ? formatDateTime(certificate.notAfter, language)
                               : "—"}
+                            {certificate.expiring7 && (
+                              <span
+                                title={t("haproxy.expiring7")}
+                                className="ml-1 rounded bg-red-100 px-1 text-[9px] font-medium text-red-700"
+                              >
+                                7g
+                              </span>
+                            )}
+                            {!certificate.expiring7 &&
+                              certificate.expiring30 && (
+                                <span
+                                  title={t("haproxy.expiring30")}
+                                  className="ml-1 rounded bg-amber-100 px-1 text-[9px] font-medium text-amber-800"
+                                >
+                                  30g
+                                </span>
+                              )}
                           </td>
                           <td className="px-2 py-1">
                             {certificate.size > 0 ? certificate.size : "—"}
@@ -1731,6 +1772,20 @@ export function HaproxyPage() {
                           <td className="flex flex-wrap gap-2 px-2 py-1">
                             {!statsOnly && (
                               <>
+                                {canConfig && (
+                                  <button
+                                    type="button"
+                                    disabled={busy}
+                                    onClick={() =>
+                                      void adoptCertificate(
+                                        certificate.storageName,
+                                      )
+                                    }
+                                    className="underline disabled:opacity-50"
+                                  >
+                                    {t("haproxy.adoptCertificate")}
+                                  </button>
+                                )}
                                 <label className="cursor-pointer underline">
                                   {t("haproxy.replace")}
                                   <input
