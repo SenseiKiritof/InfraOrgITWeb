@@ -1724,6 +1724,23 @@ export function HaproxyPage() {
                             {certificate.notAfter
                               ? formatDateTime(certificate.notAfter, language)
                               : "—"}
+                            {certificate.expiring7 && (
+                              <span
+                                title={t("haproxy.expiring7")}
+                                className="ml-1 rounded bg-red-100 px-1 text-[9px] font-medium text-red-700"
+                              >
+                                7g
+                              </span>
+                            )}
+                            {!certificate.expiring7 &&
+                              certificate.expiring30 && (
+                                <span
+                                  title={t("haproxy.expiring30")}
+                                  className="ml-1 rounded bg-amber-100 px-1 text-[9px] font-medium text-amber-800"
+                                >
+                                  30g
+                                </span>
+                              )}
                           </td>
                           <td className="px-2 py-1">
                             {certificate.size > 0 ? certificate.size : "—"}

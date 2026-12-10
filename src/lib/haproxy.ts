@@ -407,6 +407,8 @@ export interface HaproxyCertificate {
   notAfter: string | null;
   size: number;
   collectedAt: string;
+  expiring30: boolean;
+  expiring7: boolean;
 }
 
 export function getHaproxyCertificates(

@@ -116,6 +116,8 @@ const certificate: HaproxyCertificate = {
   notAfter: null,
   size: 100,
   collectedAt: "2026-01-01T00:00:00Z",
+  expiring30: false,
+  expiring7: false,
 };
 
 function renderModal(
