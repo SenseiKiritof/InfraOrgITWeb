@@ -39,7 +39,9 @@ export interface GraphEdgeData extends Record<string, unknown> {
   bendX: number | null;
   bendY: number | null;
   // Only "proxy" edges are persisted.
-  kind?: "proxy" | "virtualHost" | "dependency";
+  kind?: "proxy" | "virtualHost" | "dependency" | "haproxy";
+  // haproxy edges: id del binding che li ha generati.
+  bindingId?: number;
   // dependency edges: node id of the resolved target application.
   targetAppNodeId?: string;
   // dependency edges: edges shown together with it (vhost entry + proxy hops).
@@ -1062,6 +1064,80 @@ export function buildGraph(
     })
     .filter((edge): edge is Edge<GraphEdgeData> => edge !== null);
 
+  // Archi HAProxy: solo dai binding Confirmed, mai persistiti come i
+  // virtualHost/dependency, e solo se entrambi gli estremi sono nello scope.
+  const haproxyEdges: Edge<GraphEdgeData>[] = [];
+  for (const binding of topology.haproxyEdges ?? []) {
+    const sourceType: DiagramNodeType =
+      binding.sourceServerApplicationId !== null
+        ? "ServerApplication"
+        : "Server";
+    const sourceEntityId =
+      binding.sourceServerApplicationId ?? binding.sourceServerId;
+    const sourceId = nodeKey(sourceType, sourceEntityId);
+    const routeServerId = routeServer.get(binding.proxyRouteId);
+    if (routeServerId === undefined) continue;
+    const link = topology.proxyConnections.find(
+      (connection) => connection.id === binding.proxyConnectionId,
+    );
+    if (!link) continue;
+    const targetServer = serversById.get(link.targetServerId);
+    const mappedTo = link.routes.find(
+      (route) => route.id === binding.proxyRouteId,
+    )?.mappedTo;
+    const port = mappedPort(mappedTo ?? null);
+    const targetApplicationId =
+      link.routes.find((route) => route.id === binding.proxyRouteId)
+        ?.targetServerApplicationId ??
+      (port === null
+        ? undefined
+        : targetServer?.applications.find((app) => app.exposedPort === port)
+            ?.id);
+    const targetNodeType: DiagramNodeType = targetApplicationId
+      ? "ServerApplication"
+      : "Server";
+    const targetId = nodeKey(
+      targetNodeType,
+      targetApplicationId ?? link.targetServerId,
+    );
+    const sourceNode = byId.get(sourceId);
+    const targetNode = byId.get(targetId);
+    if (!sourceNode || !targetNode) continue;
+    const sides = nearestSides(
+      absoluteCenter(sourceNode, byId),
+      absoluteCenter(targetNode, byId),
+    );
+    haproxyEdges.push({
+      id: `haproxy:${binding.bindingId}:${targetId}`,
+      source: sourceId,
+      target: targetId,
+      type: "proxy",
+      zIndex: 1400,
+      markerEnd: {
+        type: MarkerType.ArrowClosed,
+        color: "var(--edge-haproxy)",
+      },
+      label: `${binding.host}${binding.route}`,
+      sourceHandle: `s-${sides.source}`,
+      targetHandle: `t-${sides.target}`,
+      style: {
+        stroke: "var(--edge-haproxy)",
+        strokeDasharray: "2 3",
+      },
+      data: {
+        kind: "haproxy",
+        bindingId: binding.bindingId,
+        proxyConnectionId: binding.proxyConnectionId,
+        targetNodeType,
+        targetEntityId: targetApplicationId ?? link.targetServerId,
+        sourceHandle: null,
+        targetHandle: null,
+        bendX: null,
+        bendY: null,
+      },
+    });
+  }
+
   const proxyEdgeIds = new Set(edges.map((edge) => edge.id));
   const vhostEdges = virtualHostEdges(topology, byId, serversById);
   const vhostEdgeIds = new Set(vhostEdges.map((edge) => edge.id));
@@ -1077,5 +1153,8 @@ export function buildGraph(
     )
     .filter((edge): edge is Edge<GraphEdgeData> => edge !== null);
 
-  return { nodes, edges: [...edges, ...vhostEdges, ...dependencyEdges] };
+  return {
+    nodes,
+    edges: [...edges, ...vhostEdges, ...dependencyEdges, ...haproxyEdges],
+  };
 }

@@ -9,31 +9,50 @@ import {
 import { Link } from "react-router-dom";
 import { useAuth } from "../../app/AuthProvider";
 import { PageHeaderSlot } from "../../components/PageHeaderSlot";
+import { ApiError } from "../../lib/api";
 import {
   type CertificateTarget,
   getCertificateOverview,
 } from "../../lib/certificates";
 import { formatDateTime } from "../../lib/format";
 import {
+  adoptHaproxyCertificate,
   deleteHaproxyCertificate,
   deleteHaproxyRoute,
   getHaproxyCertificates,
   getHaproxyConfiguration,
   getHaproxyDeployments,
+  getHaproxyDiscovery,
+  getHaproxyGlobalServers,
   getHaproxyInstances,
   getHaproxyLive,
   getHaproxyMetrics,
   getHaproxyMetricsSeries,
+  getHaproxyOverview,
+  getHaproxyOverviewLive,
   getHaproxyProtocol,
+  getHaproxyProtocolLive,
+  getHaproxyRaw,
   getHaproxyRoutes,
   getHaproxyServers,
+  getHaproxySnapshots,
+  type HaproxyCluster,
+  type HaproxyClusterNodeResult,
   type HaproxyConfiguration,
+  type HaproxyDiscoveryStatus,
   type HaproxyInstance,
   type HaproxyMetricPoint,
+  type HaproxyProtocolLive,
   type HaproxyRoute,
   type HaproxyServer,
+  type HaproxyServerAction,
+  isConfigurationDrift,
+  isHaproxyMonitoringPending,
   refreshHaproxyInstance,
   replaceHaproxyCertificate,
+  rollbackHaproxySnapshot,
+  runHaproxyDiscovery,
+  setHaproxyMonitoring,
   setHaproxyServerState,
   uploadHaproxyCertificate,
 } from "../../lib/haproxy";
@@ -48,9 +67,13 @@ import {
   type TranslationKey,
   useI18n,
 } from "../../lib/i18n";
-import { useServerAccess } from "../../lib/useServerAccess";
+import { useIsSystemAdmin, useServerAccess } from "../../lib/useServerAccess";
+import { summarizeBulkAction } from "./bulkSummary";
+import { HaproxyClusterApplyDialog } from "./HaproxyClusterApplyDialog";
+import { HaproxyClustersPanel } from "./HaproxyClustersPanel";
 import { HaproxyConfigModal } from "./HaproxyConfigModal";
 import { HaproxyConfigurationPanel } from "./HaproxyConfigurationPanel";
+import { HaproxyServerActionSelect } from "./HaproxyServerActionSelect";
 
 const emptyConfiguration: HaproxyConfiguration = {
   raw: "",
@@ -59,6 +82,15 @@ const emptyConfiguration: HaproxyConfiguration = {
   frontends: [],
   backends: [],
   reloads: [],
+  configurationVersion: null,
+};
+
+const discoveryStatusKey: Record<HaproxyDiscoveryStatus, TranslationKey> = {
+  Found: "haproxy.statusFound",
+  Inactive: "haproxy.statusInactive",
+  CredentialsRequired: "haproxy.statusCredentials",
+  Unreachable: "haproxy.statusUnreachable",
+  Ready: "haproxy.statusReady",
 };
 
 export function HaproxyPage() {
@@ -67,12 +99,25 @@ export function HaproxyPage() {
   const csrf = session?.csrfToken ?? "";
   const queryClient = useQueryClient();
   const access = useServerAccess();
+  const isSystemAdmin = useIsSystemAdmin();
+  const [showDiscovered, setShowDiscovered] = useState(false);
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [configOpen, setConfigOpen] = useState(false);
   const [editRoute, setEditRoute] = useState<HaproxyRoute | null>(null);
   const [tab, setTab] = useState<
-    "overview" | "routes" | "servers" | "certificates" | "protocol" | "config"
+    | "overview"
+    | "routes"
+    | "servers"
+    | "certificates"
+    | "protocol"
+    | "config"
+    | "clusters"
   >("overview");
+  const [clusterApply, setClusterApply] = useState<HaproxyCluster | null>(null);
+  const [clusterPlanId, setClusterPlanId] = useState<number | null>(null);
+  const [clusterPlanNodes, setClusterPlanNodes] = useState<
+    HaproxyClusterNodeResult[] | null
+  >(null);
   const [range, setRange] = useState(60);
   const [aggregateRange, setAggregateRange] = useState(60);
   const [routeFilters, setRouteFilters] = useState({
@@ -108,6 +153,10 @@ export function HaproxyPage() {
   const [compareRange, setCompareRange] = useState(60);
   const [compareMetric, setCompareMetric] = useState<ChartMetric>("req");
   const [busy, setBusy] = useState(false);
+  const [protocolLive, setProtocolLive] = useState<HaproxyProtocolLive | null>(
+    null,
+  );
+  const [protocolLiveBusy, setProtocolLiveBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const instances = useQuery({
     queryKey: ["haproxy", "instances"],
@@ -117,6 +166,20 @@ export function HaproxyPage() {
   const monitoredInstances = (instances.data ?? []).filter(
     (item) => item.monitoringChoice === "Enabled",
   );
+  const discovery = useQuery({
+    queryKey: ["haproxy", "discovery"],
+    queryFn: getHaproxyDiscovery,
+    enabled: true,
+    refetchInterval: 60_000,
+  });
+  const discoveredPending = (discovery.data ?? []).filter(
+    isHaproxyMonitoringPending,
+  );
+  const overviewLive = useQuery({
+    queryKey: ["haproxy", "overview-live"],
+    queryFn: getHaproxyOverviewLive,
+    refetchInterval: 5_000,
+  });
   const aggregateMetrics = useQuery({
     queryKey: [
       "haproxy",
@@ -125,16 +188,13 @@ export function HaproxyPage() {
       monitoredInstances.map((item) => item.id).join(","),
     ],
     queryFn: async () => {
-      const settled = await Promise.allSettled(
-        monitoredInstances.map((item) =>
-          getHaproxyMetrics(item.id, aggregateRange),
-        ),
-      );
-      return settled.flatMap((result, index) =>
-        result.status === "fulfilled"
-          ? [{ instance: monitoredInstances[index], points: result.value }]
-          : [],
-      );
+      const overview = await getHaproxyOverview(aggregateRange);
+      return overview.flatMap((entry) => {
+        const instance = monitoredInstances.find(
+          (item) => item.id === entry.instanceId,
+        );
+        return instance ? [{ instance, points: entry.points }] : [];
+      });
     },
     enabled: monitoredInstances.length > 0,
     refetchInterval: 60_000,
@@ -148,14 +208,35 @@ export function HaproxyPage() {
     queryFn: async (): Promise<
       { instance: HaproxyInstance; servers: HaproxyServer[] }[]
     > => {
-      const settled = await Promise.allSettled(
-        monitoredInstances.map((item) => getHaproxyServers(item.id)),
-      );
-      return settled.flatMap((result, index) =>
-        result.status === "fulfilled"
-          ? [{ instance: monitoredInstances[index], servers: result.value }]
-          : [],
-      );
+      const all = await getHaproxyGlobalServers();
+      const byInstance = new Map<number, HaproxyServer[]>();
+      for (const server of all) {
+        const instance = monitoredInstances.find(
+          (item) => item.id === server.instanceId,
+        );
+        if (!instance) continue;
+        const list = byInstance.get(server.instanceId) ?? [];
+        list.push({
+          id: server.id,
+          backend: server.backend,
+          server: server.server,
+          address: server.address,
+          status: server.status,
+          checkStatus: server.checkStatus,
+          weight: server.weight,
+          collectedAt: server.collectedAt,
+          applicationNames: [],
+          configured: server.configured,
+          runtime: server.runtime,
+          check: server.check,
+          backup: server.backup,
+        });
+        byInstance.set(server.instanceId, list);
+      }
+      return [...byInstance.entries()].flatMap(([id, servers]) => {
+        const instance = monitoredInstances.find((item) => item.id === id);
+        return instance ? [{ instance, servers }] : [];
+      });
     },
     enabled: monitoredInstances.length > 0,
     refetchInterval: 60_000,
@@ -171,10 +252,54 @@ export function HaproxyPage() {
         selected.providerEnvironmentId,
       ),
   );
+  const canOperate = Boolean(
+    selected &&
+      (access.data?.operatorEnvironmentIds ?? []).includes(
+        selected.providerEnvironmentId,
+      ),
+  );
+  const statsAvailable = Boolean(
+    selected && (selected.apiVersion === "stats" || selected.statsBaseUrl),
+  );
   const handleConfigApplied = () => {
     void queryClient.invalidateQueries({ queryKey: ["haproxy"] });
     if (selected) {
       void refreshHaproxyInstance(selected.id, csrf).catch(() => undefined);
+    }
+  };
+  const resolveDiscovered = async (
+    id: number,
+    choice: "Enabled" | "Disabled",
+  ) => {
+    setBusy(true);
+    setMessage(null);
+    try {
+      await setHaproxyMonitoring(id, choice, csrf);
+      await queryClient.invalidateQueries({ queryKey: ["haproxy"] });
+      setMessage(t("haproxy.choiceSaved"));
+    } catch (cause) {
+      setMessage(
+        cause instanceof Error ? cause.message : t("haproxy.choiceFailed"),
+      );
+    } finally {
+      setBusy(false);
+    }
+  };
+  const discoverAll = async () => {
+    setBusy(true);
+    setMessage(t("haproxy.discoveryStarted"));
+    try {
+      await runHaproxyDiscovery(null, csrf);
+      window.setTimeout(
+        () => void queryClient.invalidateQueries({ queryKey: ["haproxy"] }),
+        4000,
+      );
+    } catch (cause) {
+      setMessage(
+        cause instanceof Error ? cause.message : t("haproxy.discoveryFailed"),
+      );
+    } finally {
+      setBusy(false);
     }
   };
   const deleteRoute = async (row: HaproxyRoute) => {
@@ -188,14 +313,62 @@ export function HaproxyPage() {
     setBusy(true);
     setMessage(null);
     try {
-      await deleteHaproxyRoute(selected.id, row.id, csrf);
+      const raw = await getHaproxyRaw(selected.id);
+      await deleteHaproxyRoute(
+        selected.id,
+        {
+          frontend: row.frontend,
+          bind: row.bind,
+          mode: row.mode,
+          host: row.host,
+          path: row.path,
+          backend: row.backend,
+          isDefault: row.isDefault,
+          rawCondition: row.rawCondition,
+        },
+        csrf,
+        raw.configurationVersion,
+      );
       void queryClient.invalidateQueries({ queryKey: ["haproxy"] });
       void refreshHaproxyInstance(selected.id, csrf).catch(() => undefined);
       setMessage(t("haproxy.routeDeleteOk"));
     } catch (cause) {
-      setMessage(
-        cause instanceof Error ? cause.message : t("haproxy.routeDeleteFailed"),
-      );
+      if (isConfigurationDrift(cause)) {
+        setMessage(t("haproxy.configurationDrift"));
+        void queryClient.invalidateQueries({ queryKey: ["haproxy"] });
+      } else {
+        setMessage(
+          cause instanceof Error
+            ? cause.message
+            : t("haproxy.routeDeleteFailed"),
+        );
+      }
+    } finally {
+      setBusy(false);
+    }
+  };
+  const rollbackSnapshot = async (snapshotId: number) => {
+    if (!selected || !canConfig || busy) return;
+    if (!window.confirm(t("haproxy.snapshotRollbackConfirm"))) return;
+    setBusy(true);
+    setMessage(null);
+    try {
+      const raw = await getHaproxyRaw(selected.id);
+      await rollbackHaproxySnapshot(snapshotId, csrf, raw.configurationVersion);
+      void queryClient.invalidateQueries({ queryKey: ["haproxy"] });
+      void refreshHaproxyInstance(selected.id, csrf).catch(() => undefined);
+      setMessage(t("haproxy.snapshotRolledBack"));
+    } catch (cause) {
+      if (isConfigurationDrift(cause)) {
+        setMessage(t("haproxy.configurationDrift"));
+        void queryClient.invalidateQueries({ queryKey: ["haproxy"] });
+      } else {
+        setMessage(
+          cause instanceof Error
+            ? cause.message
+            : t("haproxy.snapshotRollbackFailed"),
+        );
+      }
     } finally {
       setBusy(false);
     }
@@ -244,6 +417,11 @@ export function HaproxyPage() {
     queryFn: () => getHaproxyConfiguration(selected?.id ?? 0),
     enabled: selected !== undefined && (tab === "config" || configOpen),
   });
+  const snapshots = useQuery({
+    queryKey: ["haproxy", "snapshots", selected?.id],
+    queryFn: () => getHaproxySnapshots(selected?.id ?? 0),
+    enabled: selected !== undefined && tab === "config",
+  });
   const deployments = useQuery({
     queryKey: ["haproxy", "deployments", selected?.id],
     queryFn: () => getHaproxyDeployments(selected?.id ?? 0),
@@ -286,9 +464,7 @@ export function HaproxyPage() {
       await certificates.refetch();
       setMessage(t("haproxy.certificateUploaded"));
     } catch (cause) {
-      setMessage(
-        cause instanceof Error ? cause.message : t("haproxy.certificateFailed"),
-      );
+      setMessage(certificateErrorMessage(cause, t));
     } finally {
       setBusy(false);
     }
@@ -303,9 +479,7 @@ export function HaproxyPage() {
       await certificates.refetch();
       setMessage(t("haproxy.certificateUploaded"));
     } catch (cause) {
-      setMessage(
-        cause instanceof Error ? cause.message : t("haproxy.certificateFailed"),
-      );
+      setMessage(certificateErrorMessage(cause, t));
     } finally {
       setBusy(false);
     }
@@ -332,24 +506,70 @@ export function HaproxyPage() {
     }
   };
 
+  const loadProtocolLive = async () => {
+    if (!selected) return;
+    setProtocolLiveBusy(true);
+    try {
+      setProtocolLive(await getHaproxyProtocolLive(selected.id));
+    } catch (cause) {
+      setMessage(
+        cause instanceof Error
+          ? cause.message
+          : t("haproxy.protocolLiveFailed"),
+      );
+    } finally {
+      setProtocolLiveBusy(false);
+    }
+  };
+
+  const adoptCertificate = async (name: string) => {
+    if (!selected || !canConfig) return;
+    if (!window.confirm(t("haproxy.adoptConfirm", { name }))) return;
+    setBusy(true);
+    setMessage(null);
+    try {
+      await adoptHaproxyCertificate(
+        selected.id,
+        name,
+        session?.csrfToken ?? "",
+      );
+      await queryClient.invalidateQueries({ queryKey: ["haproxy"] });
+      await queryClient.invalidateQueries({ queryKey: ["certificates"] });
+      setMessage(t("haproxy.adoptOk"));
+    } catch (cause) {
+      setMessage(
+        cause instanceof Error ? cause.message : t("haproxy.adoptFailed"),
+      );
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const serverAction = async (
     backend: string,
     server: string,
-    action: "ready" | "drain" | "maint",
+    action: HaproxyServerAction,
   ) => {
     if (!selected) return;
+    const confirmKey: TranslationKey =
+      action === "shutdown"
+        ? "haproxy.shutdownConfirm"
+        : action === "force-down"
+          ? "haproxy.forceDownConfirm"
+          : "haproxy.serverActionConfirm";
+    if (!window.confirm(t(confirmKey, { action, server, backend }))) return;
     setBusy(true);
     setMessage(null);
     try {
       await setHaproxyServerState(selected.id, backend, server, action, csrf);
       await servers.refetch();
       await live.refetch();
-      setMessage(t("haproxy.serverActionOk"));
+      setMessage(t("haproxy.serverActionOkFor", { server }));
     } catch (cause) {
       setMessage(
         cause instanceof Error
           ? cause.message
-          : t("haproxy.serverActionFailed"),
+          : t("haproxy.serverActionFailedFor", { server }),
       );
     } finally {
       setBusy(false);
@@ -598,10 +818,21 @@ export function HaproxyPage() {
   const groupSelected = (rows: HaproxyServer[]) =>
     rows.length > 0 && rows.every((row) => selectedServers.has(serverKey(row)));
   const bulkServerAction = async (action: "ready" | "drain" | "maint") => {
-    if (!selected || visibleSelected.length === 0) return;
+    if (!selected || !canOperate || visibleSelected.length === 0) return;
+    if (
+      !window.confirm(
+        visibleSelected.length === 1
+          ? t("haproxy.bulkActionConfirmOne", { action })
+          : t("haproxy.bulkActionConfirm", {
+              action,
+              count: visibleSelected.length,
+            }),
+      )
+    )
+      return;
     setBusy(true);
     setMessage(null);
-    let failed = 0;
+    const failedServers: string[] = [];
     try {
       for (const row of visibleSelected) {
         try {
@@ -613,18 +844,23 @@ export function HaproxyPage() {
             csrf,
           );
         } catch {
-          failed += 1;
+          failedServers.push(row.server);
         }
       }
       await servers.refetch();
       await live.refetch();
       setSelectedServers(new Set());
+      const summary = summarizeBulkAction(
+        visibleSelected.length,
+        failedServers,
+      );
       setMessage(
-        failed === 0
+        summary.allOk
           ? t("haproxy.bulkActionOk", { count: visibleSelected.length })
           : t("haproxy.bulkActionPartial", {
-              failed,
-              count: visibleSelected.length,
+              ok: summary.ok,
+              failed: summary.failed,
+              servers: summary.servers,
             }),
       );
     } finally {
@@ -731,7 +967,28 @@ export function HaproxyPage() {
   return (
     <section className="space-y-4">
       <PageHeaderSlot
-        title={t("haproxy.pageTitle")}
+        title={
+          <span className="flex items-center gap-1.5">
+            {t("haproxy.pageTitle")}
+            {discoveredPending.length > 0 && (
+              <span
+                title={t("haproxy.discoveredCount", {
+                  count: discoveredPending.length,
+                })}
+                className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-medium text-amber-800"
+              >
+                {discoveredPending.length}
+              </span>
+            )}
+            {(overviewLive.data?.length ?? 0) > 0 && (
+              <span className="rounded bg-emerald-100 px-1.5 py-0.5 text-[10px] font-medium text-emerald-800">
+                {t("haproxy.liveCount", {
+                  count: overviewLive.data?.length ?? 0,
+                })}
+              </span>
+            )}
+          </span>
+        }
         description={t("haproxy.pageDescription")}
       />
 
@@ -971,6 +1228,86 @@ export function HaproxyPage() {
         </div>
       )}
 
+      {(discoveredPending.length > 0 || isSystemAdmin) && (
+        <div className="space-y-2">
+          {discoveredPending.length > 0 && (
+            <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+              <div className="flex flex-wrap items-center gap-2">
+                <span>
+                  {t("haproxy.discoveredPending", {
+                    count: discoveredPending.length,
+                  })}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setShowDiscovered((current) => !current)}
+                  className="rounded border border-amber-300 bg-white px-2 py-0.5 font-medium"
+                >
+                  {t("haproxy.discoveredTitle")}
+                </button>
+              </div>
+              {showDiscovered && (
+                <ul className="mt-2 divide-y divide-amber-100 overflow-hidden rounded border border-amber-200 bg-white">
+                  {(discovery.data ?? []).map((item) => (
+                    <li
+                      key={item.id}
+                      className="flex flex-wrap items-center gap-2 px-2 py-1.5 text-slate-700"
+                    >
+                      <span className="font-medium">{item.name}</span>
+                      <span className="text-slate-500">
+                        {item.serverName} · {item.environmentLabel}
+                      </span>
+                      <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px]">
+                        {t(discoveryStatusKey[item.discoveryStatus])}
+                      </span>
+                      <span className="ml-auto flex gap-2">
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() =>
+                            void resolveDiscovered(item.id, "Enabled")
+                          }
+                          className="rounded bg-slate-900 px-2 py-0.5 text-[11px] font-medium text-white disabled:opacity-50"
+                        >
+                          {t("haproxy.discoveredEnable")}
+                        </button>
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() =>
+                            void resolveDiscovered(item.id, "Disabled")
+                          }
+                          className="rounded border border-slate-300 px-2 py-0.5 text-[11px] font-medium"
+                        >
+                          {t("haproxy.discoveredLater")}
+                        </button>
+                      </span>
+                    </li>
+                  ))}
+                  {(discovery.data ?? []).length === 0 && (
+                    <li className="px-2 py-1.5 text-slate-500">
+                      {t("haproxy.discoveredEmpty")}
+                    </li>
+                  )}
+                </ul>
+              )}
+            </div>
+          )}
+          {isSystemAdmin && (
+            <div className="flex justify-end">
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => void discoverAll()}
+                className="rounded-md border border-slate-300 px-3 py-1 text-xs font-medium text-slate-700 disabled:opacity-50"
+              >
+                {busy ? t("haproxy.discovering") : t("haproxy.discoverAll")}
+              </button>
+            </div>
+          )}
+        </div>
+      )}
+
       <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
         {(instances.data ?? []).map((instance) => (
           <button
@@ -1065,6 +1402,13 @@ export function HaproxyPage() {
               >
                 {t("haproxy.configuration")}
               </button>
+              <button
+                type="button"
+                onClick={() => setTab("clusters")}
+                className={`rounded px-3 py-1 text-xs ${tab === "clusters" ? "bg-slate-900 text-white" : ""}`}
+              >
+                {t("haproxy.clustersTitle")}
+              </button>
             </div>
             {(tab === "routes" || tab === "servers") && (
               <span className="text-xs text-slate-500">
@@ -1085,7 +1429,15 @@ export function HaproxyPage() {
             )}
           </div>
 
-          {tab === "overview" ? (
+          {tab === "clusters" ? (
+            <HaproxyClustersPanel
+              instances={instances.data ?? []}
+              canOperate={canConfig}
+              latestPlanId={clusterPlanId}
+              planNodes={clusterPlanNodes}
+              onApplyPlan={(cluster) => setClusterApply(cluster)}
+            />
+          ) : tab === "overview" ? (
             <div className="space-y-3">
               <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
                 <Kpi
@@ -1233,6 +1585,24 @@ export function HaproxyPage() {
             </div>
           ) : tab === "protocol" ? (
             <div className="overflow-x-auto">
+              <div className="mb-2 flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => void loadProtocolLive()}
+                  disabled={protocolLiveBusy}
+                  className="rounded border border-slate-300 px-2 py-0.5 text-[10px] disabled:opacity-50"
+                >
+                  {t("haproxy.protocolLive")}
+                </button>
+              </div>
+              {protocolLive && (
+                <pre className="mb-2 max-h-64 overflow-auto bg-slate-50 p-2 text-[10px]">
+                  {[
+                    protocolLive.columns.join(","),
+                    ...protocolLive.rows.map((row) => row.join(",")),
+                  ].join("\n")}
+                </pre>
+              )}
               <table className="w-full text-left text-xs">
                 <thead className="border-b border-slate-200 text-slate-500">
                   <tr>
@@ -1438,6 +1808,23 @@ export function HaproxyPage() {
                             {certificate.notAfter
                               ? formatDateTime(certificate.notAfter, language)
                               : "—"}
+                            {certificate.expiring7 && (
+                              <span
+                                title={t("haproxy.expiring7")}
+                                className="ml-1 rounded bg-red-100 px-1 text-[9px] font-medium text-red-700"
+                              >
+                                7g
+                              </span>
+                            )}
+                            {!certificate.expiring7 &&
+                              certificate.expiring30 && (
+                                <span
+                                  title={t("haproxy.expiring30")}
+                                  className="ml-1 rounded bg-amber-100 px-1 text-[9px] font-medium text-amber-800"
+                                >
+                                  30g
+                                </span>
+                              )}
                           </td>
                           <td className="px-2 py-1">
                             {certificate.size > 0 ? certificate.size : "—"}
@@ -1445,6 +1832,20 @@ export function HaproxyPage() {
                           <td className="flex flex-wrap gap-2 px-2 py-1">
                             {!statsOnly && (
                               <>
+                                {canConfig && (
+                                  <button
+                                    type="button"
+                                    disabled={busy}
+                                    onClick={() =>
+                                      void adoptCertificate(
+                                        certificate.storageName,
+                                      )
+                                    }
+                                    className="underline disabled:opacity-50"
+                                  >
+                                    {t("haproxy.adoptCertificate")}
+                                  </button>
+                                )}
                                 <label className="cursor-pointer underline">
                                   {t("haproxy.replace")}
                                   <input
@@ -1494,17 +1895,63 @@ export function HaproxyPage() {
               </div>
             </div>
           ) : tab === "config" ? (
-            <HaproxyConfigurationPanel
-              instanceId={selected.id}
-              instanceName={selected.name}
-              configuration={configuration.data ?? emptyConfiguration}
-              loading={configuration.isLoading}
-              error={configurationError}
-              canManage={canConfig}
-              certificates={certificates.data ?? []}
-              csrf={csrf}
-              onApplied={handleConfigApplied}
-            />
+            <div className="space-y-4">
+              <HaproxyConfigurationPanel
+                instanceId={selected.id}
+                instanceName={selected.name}
+                configuration={configuration.data ?? emptyConfiguration}
+                loading={configuration.isLoading}
+                error={configurationError}
+                canManage={canConfig}
+                certificates={certificates.data ?? []}
+                csrf={csrf}
+                onApplied={handleConfigApplied}
+              />
+              <div className="space-y-2 rounded-md border border-slate-200 bg-white p-3">
+                <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+                  {t("haproxy.snapshots")}
+                </p>
+                {message && <p className="text-xs text-slate-600">{message}</p>}
+                {(snapshots.data ?? []).length === 0 ? (
+                  <p className="text-xs text-slate-500">—</p>
+                ) : (
+                  <table className="w-full text-left text-xs">
+                    <tbody>
+                      {(snapshots.data ?? []).map((snapshot) => (
+                        <tr
+                          key={snapshot.id}
+                          className="border-b border-slate-100"
+                        >
+                          <td className="px-2 py-1">
+                            {formatDateTime(snapshot.createdAt, language)}
+                          </td>
+                          <td className="px-2 py-1">
+                            {snapshot.configurationVersion ?? "—"}
+                          </td>
+                          <td className="px-2 py-1">
+                            {snapshot.reason ?? "—"}
+                          </td>
+                          <td className="px-2 py-1 text-right">
+                            {canConfig && (
+                              <button
+                                type="button"
+                                disabled={busy}
+                                onClick={() =>
+                                  void rollbackSnapshot(snapshot.id)
+                                }
+                                className="rounded border border-slate-300 px-2 py-0.5 disabled:opacity-40"
+                              >
+                                {t("haproxy.snapshotRollback")}
+                              </button>
+                            )}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                )}
+              </div>
+            </div>
           ) : (
             <div className="space-y-2">
               {tab === "servers" && (
@@ -1516,7 +1963,12 @@ export function HaproxyPage() {
                     <button
                       key={action}
                       type="button"
-                      disabled={busy || selectedServers.size === 0}
+                      disabled={
+                        busy || !canOperate || selectedServers.size === 0
+                      }
+                      title={
+                        canOperate ? undefined : t("haproxy.actionNotAllowed")
+                      }
                       onClick={() => void bulkServerAction(action)}
                       className="rounded border border-slate-300 px-2 py-0.5 text-[10px] uppercase disabled:opacity-40"
                     >
@@ -2241,27 +2693,20 @@ export function HaproxyPage() {
                                     {rate?.h5xx ?? "—"}
                                   </td>
                                   <td className="px-2 py-1">
-                                    <span className="flex flex-wrap gap-1">
-                                      {(
-                                        ["ready", "drain", "maint"] as const
-                                      ).map((action) => (
-                                        <button
-                                          key={action}
-                                          type="button"
-                                          disabled={busy}
-                                          onClick={() =>
-                                            void serverAction(
-                                              row.backend,
-                                              row.server,
-                                              action,
-                                            )
-                                          }
-                                          className="rounded border border-slate-300 px-1.5 py-0.5 text-[10px] uppercase disabled:opacity-50"
-                                        >
-                                          {action}
-                                        </button>
-                                      ))}
-                                    </span>
+                                    <HaproxyServerActionSelect
+                                      backend={row.backend}
+                                      server={row.server}
+                                      statsAvailable={statsAvailable}
+                                      canOperate={canOperate}
+                                      busy={busy}
+                                      onAction={(backend, server, action) =>
+                                        void serverAction(
+                                          backend,
+                                          server,
+                                          action,
+                                        )
+                                      }
+                                    />
                                   </td>
                                 </tr>
                               );
@@ -2312,15 +2757,50 @@ export function HaproxyPage() {
           deployments={deployments.data ?? []}
           deploymentsLoading={deployments.isLoading}
           csrf={csrf}
+          configurationVersion={
+            configuration.data?.configurationVersion ?? null
+          }
           onClose={() => {
             setConfigOpen(false);
             setEditRoute(null);
           }}
           onApplied={handleConfigApplied}
+          onClusterPlan={setClusterPlanId}
+        />
+      )}
+
+      {clusterApply && (
+        <HaproxyClusterApplyDialog
+          cluster={clusterApply}
+          instances={instances.data ?? []}
+          planId={clusterPlanId}
+          csrf={csrf}
+          onClose={() => setClusterApply(null)}
+          onApplied={(nodes) => setClusterPlanNodes(nodes)}
         />
       )}
     </section>
   );
+}
+
+/**
+ * The certificate upload and replace have two failure modes with their own
+ * message: a PEM without a private key (400 private_key_required) and a
+ * certificate shared with an environment the caller does not administer (403).
+ * Everything else keeps the API message.
+ */
+export function certificateErrorMessage(
+  cause: unknown,
+  t: (key: TranslationKey, params?: Record<string, string | number>) => string,
+): string {
+  if (cause instanceof ApiError) {
+    if (cause.code === "private_key_required")
+      return t("haproxy.certificateKeyRequired");
+    if (cause.status === 403) return t("haproxy.certificateForbidden");
+  }
+  return cause instanceof Error
+    ? cause.message
+    : t("haproxy.certificateFailed");
 }
 
 function Kpi({ label, value }: { label: string; value: string }) {

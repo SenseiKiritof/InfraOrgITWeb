@@ -39,6 +39,7 @@ const STATUS_KEYS: Record<McpAgentStatus, TranslationKey> = {
 const ACTION_KEYS: Record<McpAction, TranslationKey> = {
   "reachability.run": "mcpAgents.reachability",
   "actions.run": "mcpAgents.actions",
+  "haproxy.server-state": "mcpAgents.serverState",
 };
 
 export function McpAgentsPage() {
@@ -109,6 +110,10 @@ export function McpAgentsPage() {
       const draft = current[agentId] ?? {
         "reachability.run": { enabled: false, environmentDefinitionId: null },
         "actions.run": { enabled: false, environmentDefinitionId: null },
+        "haproxy.server-state": {
+          enabled: false,
+          environmentDefinitionId: null,
+        },
       };
       return {
         ...current,

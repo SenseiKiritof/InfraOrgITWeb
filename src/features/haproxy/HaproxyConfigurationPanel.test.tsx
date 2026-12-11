@@ -54,6 +54,7 @@ const configuration: HaproxyConfiguration = {
       response: "config validation error",
     },
   ],
+  configurationVersion: null,
 };
 
 const renderPanel = (

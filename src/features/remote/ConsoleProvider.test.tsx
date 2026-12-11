@@ -438,7 +438,7 @@ describe("ConsoleProvider", () => {
     fireEvent.click(screen.getByText("Apri console srv-beta"));
     expect(visiblePanes()).toHaveLength(2);
 
-    fireEvent.click(within(visiblePanes()[0]).getByText("Chiudi"));
+    fireEvent.click(within(visiblePanes()[0]).getByText("Chiudi console"));
 
     expect(visiblePanes()).toHaveLength(1);
     expect(visiblePanes()[0]).toHaveTextContent("srv-beta");
@@ -463,7 +463,7 @@ describe("ConsoleProvider", () => {
     fireEvent.click(screen.getByText("Apri console srv-gamma"));
     expect(visiblePanes()).toHaveLength(3);
 
-    fireEvent.click(within(visiblePanes()[0]).getByText("Chiudi"));
+    fireEvent.click(within(visiblePanes()[0]).getByText("Chiudi console"));
 
     expect(visiblePanes()).toHaveLength(2);
     expect(visiblePanes()[0]).toHaveTextContent("srv-beta");
@@ -528,7 +528,7 @@ describe("ConsoleProvider", () => {
     );
     expect(gammaPane.getAttribute("data-active")).toBe("true");
 
-    fireEvent.click(within(visiblePanes()[0]).getByText("Chiudi"));
+    fireEvent.click(within(visiblePanes()[0]).getByText("Chiudi console"));
 
     expect(visiblePanes()).toHaveLength(2);
     const moved = visiblePanes().find((pane) =>
@@ -556,7 +556,7 @@ describe("ConsoleProvider", () => {
       visiblePanes().some((pane) => pane.textContent?.includes("srv-gamma")),
     ).toBe(false);
 
-    fireEvent.click(within(visiblePanes()[0]).getByText("Chiudi"));
+    fireEvent.click(within(visiblePanes()[0]).getByText("Chiudi console"));
 
     const promoted = visiblePanes().find((pane) =>
       pane.textContent?.includes("srv-gamma"),
@@ -590,7 +590,7 @@ describe("ConsoleProvider", () => {
       .getAllByTestId(/^console-pane-/)
       .find((pane) => pane.textContent?.includes("srv-delta")) as HTMLElement;
     expect(deltaPane.getAttribute("data-active")).toBe("true");
-    fireEvent.click(within(deltaPane).getByText("Chiudi"));
+    fireEvent.click(within(deltaPane).getByText("Chiudi console"));
 
     expect(visiblePanes()).toHaveLength(3);
     const promoted = visiblePanes().find((pane) =>
@@ -621,7 +621,7 @@ describe("ConsoleProvider", () => {
     fireEvent.click(within(gammaPane).getByText("Riduci"));
     expect(visiblePanes()).toHaveLength(2);
 
-    fireEvent.click(within(visiblePanes()[0]).getByText("Chiudi"));
+    fireEvent.click(within(visiblePanes()[0]).getByText("Chiudi console"));
 
     expect(visiblePanes()).toHaveLength(2);
     expect(
@@ -797,7 +797,7 @@ describe("ConsoleProvider", () => {
     expect(visibleFilePanes()).toHaveLength(1);
     expect(visibleFilePanes()[0].style.left).toBe("50%");
 
-    fireEvent.click(within(visiblePanes()[0]).getByText("Chiudi"));
+    fireEvent.click(within(visiblePanes()[0]).getByText("Chiudi console"));
 
     expect(screen.queryAllByTestId(/^console-pane-/)).toHaveLength(0);
     expect(visibleFilePanes()).toHaveLength(1);
@@ -860,7 +860,7 @@ describe("ConsoleProvider", () => {
     );
     expect(visibleFilePanes()).toHaveLength(0);
 
-    fireEvent.click(within(visiblePanes()[0]).getByText("Chiudi"));
+    fireEvent.click(within(visiblePanes()[0]).getByText("Chiudi console"));
 
     expect(screen.queryAllByTestId(/^console-pane-/)).toHaveLength(0);
     expect(visibleFilePanes()).toHaveLength(1);

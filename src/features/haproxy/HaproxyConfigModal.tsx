@@ -1,13 +1,17 @@
 import { useState } from "react";
 import {
-  applyHaproxyConfig,
+  applyHaproxyChangePlan,
   type HaproxyCertificate,
+  type HaproxyChangePreview,
   type HaproxyConfigInput,
   type HaproxyConfigResult,
   type HaproxyConfiguration,
   type HaproxyDeployment,
   type HaproxyInstance,
   type HaproxyRoute,
+  isConfigurationDrift,
+  previewHaproxyChange,
+  previewHaproxyClusterChange,
   updateHaproxyRoute,
 } from "../../lib/haproxy";
 import { type TranslationKey, useI18n } from "../../lib/i18n";
@@ -59,8 +63,10 @@ export function HaproxyConfigModal({
   deployments,
   deploymentsLoading = false,
   csrf,
+  configurationVersion,
   onClose,
   onApplied,
+  onClusterPlan,
 }: {
   instance: HaproxyInstance;
   routes: HaproxyRoute[];
@@ -72,8 +78,10 @@ export function HaproxyConfigModal({
   deployments: HaproxyDeployment[];
   deploymentsLoading?: boolean;
   csrf: string;
+  configurationVersion: number | null;
   onClose: () => void;
   onApplied: () => void;
+  onClusterPlan?: (planId: number | null) => void;
 }) {
   const { t } = useI18n();
   const isEdit = Boolean(route);
@@ -117,6 +125,7 @@ export function HaproxyConfigModal({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<HaproxyConfigResult | null>(null);
+  const [plan, setPlan] = useState<HaproxyChangePreview | null>(null);
 
   const newFrontend = isEdit
     ? false
@@ -228,13 +237,23 @@ export function HaproxyConfigModal({
       if (isEdit && route) {
         const applied = await updateHaproxyRoute(
           instance.id,
-          route.id,
+          {
+            frontend: route.frontend,
+            bind: route.bind,
+            mode: route.mode,
+            host: route.host,
+            path: route.path,
+            backend: route.backend,
+            isDefault: route.isDefault,
+            rawCondition: route.rawCondition,
+          },
           {
             host: isDefault ? "" : host.trim(),
             path: isDefault ? "/" : path.trim() || "/",
             backendName: backendPick,
           },
           csrf,
+          configurationVersion,
         );
         setResult(applied);
         onApplied();
@@ -257,13 +276,66 @@ export function HaproxyConfigModal({
         sslCertificate: newFrontend && bindSsl ? sslCertificate : null,
         alpn: newFrontend && bindSsl ? alpn || null : null,
       };
-      const applied = await applyHaproxyConfig(instance.id, input, csrf);
-      setResult(applied);
+      const preview =
+        instance.clusterId !== null
+          ? await previewHaproxyClusterChange(
+              instance.id,
+              instance.clusterId,
+              input,
+              csrf,
+              configurationVersion,
+            )
+          : await previewHaproxyChange(
+              instance.id,
+              input,
+              csrf,
+              configurationVersion,
+            );
+      if ("nodes" in preview) {
+        const first = preview.nodes[0];
+        setPlan({
+          planId: preview.planId,
+          expiresAt: preview.expiresAt,
+          diff: first?.diff ?? [],
+          warnings: preview.nodes.flatMap((node) => node.warnings),
+        });
+        onClusterPlan?.(preview.planId);
+      } else {
+        setPlan(preview);
+        onClusterPlan?.(null);
+      }
+    } catch (cause) {
+      if (isConfigurationDrift(cause)) {
+        setError(t("haproxy.configurationDrift"));
+        onApplied();
+      } else {
+        setError(
+          cause instanceof Error ? cause.message : t("haproxy.configFailed"),
+        );
+      }
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const applyPlan = async () => {
+    if (!plan) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const applied = await applyHaproxyChangePlan(plan.planId, csrf);
+      setPlan(null);
+      setResult({ reloadId: null, status: applied.status });
       onApplied();
     } catch (cause) {
-      setError(
-        cause instanceof Error ? cause.message : t("haproxy.configFailed"),
-      );
+      if (isConfigurationDrift(cause)) {
+        setError(t("haproxy.configurationDrift"));
+        onApplied();
+      } else {
+        setError(
+          cause instanceof Error ? cause.message : t("haproxy.configFailed"),
+        );
+      }
     } finally {
       setBusy(false);
     }
@@ -702,6 +774,48 @@ export function HaproxyConfigModal({
                 </p>
               )}
 
+              {plan && (
+                <div className="space-y-2 rounded-md border border-slate-200 bg-slate-50 p-3">
+                  <p className="text-xs font-medium text-slate-600">
+                    {t("haproxy.changePreview")}
+                  </p>
+                  <div className="max-h-64 overflow-auto rounded bg-white p-2 font-mono text-[11px] leading-4">
+                    {plan.diff.map((line, index) => (
+                      <div
+                        // biome-ignore lint/suspicious/noArrayIndexKey: righe di diff duplicate ammesse
+                        key={`${index}-${line.type}`}
+                        className={
+                          line.type === "add"
+                            ? "bg-emerald-50 text-emerald-800"
+                            : line.type === "remove"
+                              ? "bg-red-50 text-red-700"
+                              : "text-slate-600"
+                        }
+                      >
+                        {line.type === "add"
+                          ? "+ "
+                          : line.type === "remove"
+                            ? "- "
+                            : "  "}
+                        {line.text}
+                      </div>
+                    ))}
+                  </div>
+                  {plan.warnings.length > 0 && (
+                    <div className="space-y-1">
+                      <p className="text-xs font-medium text-amber-700">
+                        {t("haproxy.changeWarnings")}
+                      </p>
+                      <ul className="list-inside list-disc text-[11px] text-amber-700">
+                        {plan.warnings.map((warning) => (
+                          <li key={warning}>{warning}</li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+                </div>
+              )}
+
               <div className="flex justify-end gap-2">
                 <button
                   type="button"
@@ -711,16 +825,29 @@ export function HaproxyConfigModal({
                 >
                   {t("common.close")}
                 </button>
-                <button
-                  type="button"
-                  onClick={() => void submit()}
-                  disabled={busy}
-                  className="rounded-md bg-slate-900 px-3 py-1 text-sm font-medium text-white disabled:opacity-50"
-                >
-                  {busy
-                    ? t("haproxy.configApplying")
-                    : t(isEdit ? "common.save" : "haproxy.configApply")}
-                </button>
+                {plan ? (
+                  <button
+                    type="button"
+                    onClick={() => void applyPlan()}
+                    disabled={busy}
+                    className="rounded-md bg-slate-900 px-3 py-1 text-sm font-medium text-white disabled:opacity-50"
+                  >
+                    {busy
+                      ? t("haproxy.configApplying")
+                      : t("haproxy.applyPlan")}
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => void submit()}
+                    disabled={busy}
+                    className="rounded-md bg-slate-900 px-3 py-1 text-sm font-medium text-white disabled:opacity-50"
+                  >
+                    {busy
+                      ? t("haproxy.configApplying")
+                      : t(isEdit ? "common.save" : "haproxy.configApply")}
+                  </button>
+                )}
               </div>
             </>
           )}

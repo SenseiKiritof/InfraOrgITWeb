@@ -92,6 +92,8 @@ export function ConsoleModal({
         'ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace',
       fontSize: 12,
       scrollback: 5000,
+      // Su macOS tmux cattura il mouse: Opzione+drag forza la selezione locale.
+      macOptionClickForcesSelection: true,
       theme: {
         background: "#020617",
         foreground: "#e2e8f0",
@@ -344,6 +346,7 @@ export function ConsoleModal({
           </button>
           <button
             type="button"
+            title={t("console.closeHint")}
             onClick={() => {
               closed.current = true;
               terminate(socket.current);
@@ -351,7 +354,7 @@ export function ConsoleModal({
             }}
             className="rounded border border-slate-500 px-2 py-1"
           >
-            {t("common.close")}
+            {t("console.close")}
           </button>
         </div>
       </div>

@@ -59,6 +59,7 @@ const configuration: HaproxyConfiguration = {
     },
   ],
   reloads: [],
+  configurationVersion: null,
 };
 
 function renderDetails() {

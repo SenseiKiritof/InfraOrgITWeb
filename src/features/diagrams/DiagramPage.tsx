@@ -486,6 +486,22 @@ export function DiagramPage() {
           {message}
         </p>
       )}
+      {(graphQuery.data?.topology.haproxyEdges ?? []).length > 0 && (
+        <p className="flex items-center gap-2 text-xs text-slate-600">
+          <svg aria-hidden="true" width="28" height="8">
+            <line
+              x1="0"
+              y1="4"
+              x2="28"
+              y2="4"
+              stroke="var(--edge-haproxy)"
+              strokeWidth="1.5"
+              strokeDasharray="2 3"
+            />
+          </svg>
+          {t("diagrams.legendHaproxy")}
+        </p>
+      )}
       {error && (
         <p
           role="alert"

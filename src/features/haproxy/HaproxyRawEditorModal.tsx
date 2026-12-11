@@ -1,13 +1,20 @@
-import { useMemo, useState } from "react";
-import { applyHaproxyRaw, validateHaproxyRaw } from "../../lib/haproxy";
+import { useState } from "react";
+import {
+  applyHaproxyChangePlan,
+  type HaproxyChangePreview,
+  isConfigurationDrift,
+  previewHaproxyListenChange,
+  previewHaproxyRawChange,
+  validateHaproxyRaw,
+} from "../../lib/haproxy";
 import { useI18n } from "../../lib/i18n";
-import { diffRawLines } from "./rawDiff";
 
 export function HaproxyRawEditorModal({
   instanceId,
   instanceName,
   initialRaw,
   csrf,
+  configurationVersion,
   onClose,
   onApplied,
 }: {
@@ -15,6 +22,7 @@ export function HaproxyRawEditorModal({
   instanceName: string;
   initialRaw: string;
   csrf: string;
+  configurationVersion: number | null;
   onClose: () => void;
   onApplied: () => void;
 }) {
@@ -23,19 +31,12 @@ export function HaproxyRawEditorModal({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [status, setStatus] = useState<string | null>(null);
+  const [plan, setPlan] = useState<HaproxyChangePreview | null>(null);
+  const [listenName, setListenName] = useState("");
+  const [listenBlock, setListenBlock] = useState("");
 
   const changed = edited !== initialRaw;
   const lineCount = edited.split("\n").length;
-  const diff = useMemo(() => {
-    if (!changed) return [];
-    const seen = new Map<string, number>();
-    return diffRawLines(initialRaw, edited).map((line) => {
-      const base = `${line.type}:${line.text}`;
-      const occurrence = seen.get(base) ?? 0;
-      seen.set(base, occurrence + 1);
-      return { ...line, key: `${base}#${occurrence}` };
-    });
-  }, [changed, initialRaw, edited]);
 
   const validate = async () => {
     setBusy(true);
@@ -53,12 +54,11 @@ export function HaproxyRawEditorModal({
     }
   };
 
-  const apply = async () => {
+  const preview = async () => {
     if (!changed) {
       setStatus(t("haproxy.rawNoChanges"));
       return;
     }
-    if (!window.confirm(t("haproxy.rawApplyConfirm"))) return;
     setBusy(true);
     setError(null);
     setStatus(null);
@@ -72,13 +72,78 @@ export function HaproxyRawEditorModal({
       return;
     }
     try {
-      await applyHaproxyRaw(instanceId, edited, csrf);
+      setPlan(
+        await previewHaproxyRawChange(
+          instanceId,
+          edited,
+          csrf,
+          configurationVersion,
+        ),
+      );
+    } catch (cause) {
+      if (isConfigurationDrift(cause)) {
+        setError(t("haproxy.configurationDrift"));
+        onApplied();
+      } else {
+        setError(
+          cause instanceof Error ? cause.message : t("haproxy.rawApplyFailed"),
+        );
+      }
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const previewListen = async () => {
+    if (!listenName.trim() || !listenBlock.trim()) {
+      setError(t("haproxy.listenRequired"));
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    setStatus(null);
+    try {
+      setPlan(
+        await previewHaproxyListenChange(
+          instanceId,
+          listenName.trim(),
+          listenBlock,
+          csrf,
+          configurationVersion,
+        ),
+      );
+    } catch (cause) {
+      if (isConfigurationDrift(cause)) {
+        setError(t("haproxy.configurationDrift"));
+        onApplied();
+      } else {
+        setError(
+          cause instanceof Error ? cause.message : t("haproxy.rawApplyFailed"),
+        );
+      }
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const applyPlan = async () => {
+    if (!plan) return;
+    setBusy(true);
+    setError(null);
+    setStatus(null);
+    try {
+      await applyHaproxyChangePlan(plan.planId, csrf);
       onApplied();
       onClose();
     } catch (cause) {
-      setError(
-        cause instanceof Error ? cause.message : t("haproxy.rawApplyFailed"),
-      );
+      if (isConfigurationDrift(cause)) {
+        setError(t("haproxy.configurationDrift"));
+        onApplied();
+      } else {
+        setError(
+          cause instanceof Error ? cause.message : t("haproxy.rawApplyFailed"),
+        );
+      }
       setBusy(false);
     }
   };
@@ -118,43 +183,92 @@ export function HaproxyRawEditorModal({
             aria-label={t("haproxy.rawEditorTitle")}
             value={edited}
             spellCheck={false}
-            onChange={(event) => setEdited(event.target.value)}
+            onChange={(event) => {
+              setEdited(event.target.value);
+              setPlan(null);
+            }}
             className="h-80 w-full resize-y rounded border border-slate-300 bg-slate-950 p-2 font-mono text-xs text-slate-100"
           />
+          <details className="rounded border border-slate-200 bg-slate-50 p-2">
+            <summary className="cursor-pointer text-xs font-medium text-slate-700">
+              {t("haproxy.listenPatch")}
+            </summary>
+            <div className="mt-2 grid gap-2 sm:grid-cols-2">
+              <label className="text-xs text-slate-600">
+                {t("haproxy.listenName")}
+                <input
+                  value={listenName}
+                  onChange={(event) => setListenName(event.target.value)}
+                  className="mt-1 w-full rounded border border-slate-300 px-2 py-1 font-mono text-xs"
+                />
+              </label>
+              <label className="text-xs text-slate-600">
+                {t("haproxy.listenPreview")}
+                <button
+                  type="button"
+                  onClick={() => void previewListen()}
+                  disabled={busy}
+                  className="mt-1 w-full rounded border border-slate-300 px-2 py-1 text-xs disabled:opacity-50"
+                >
+                  {t("haproxy.listenPreview")}
+                </button>
+              </label>
+            </div>
+            <label className="mt-2 block text-xs text-slate-600">
+              {t("haproxy.listenBlock")}
+              <textarea
+                value={listenBlock}
+                onChange={(event) => setListenBlock(event.target.value)}
+                className="mt-1 h-24 w-full rounded border border-slate-300 bg-white p-2 font-mono text-xs"
+              />
+            </label>
+          </details>
           <p className="text-[11px] text-slate-500">
             {t("haproxy.rawLines", { count: lineCount })} · {edited.length}
           </p>
 
-          {changed ? (
-            <div className="space-y-1">
+          {plan && (
+            <div className="space-y-2 rounded-md border border-slate-200 bg-slate-50 p-3">
               <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
                 {t("haproxy.rawDiff")}
               </p>
-              <div className="max-h-64 overflow-auto rounded border border-slate-200 bg-slate-50 font-mono text-[11px]">
-                {diff.map((line) => (
+              <div className="max-h-64 overflow-auto rounded bg-white p-2 font-mono text-[11px] leading-4">
+                {plan.diff.map((line, index) => (
                   <div
-                    key={line.key}
+                    // biome-ignore lint/suspicious/noArrayIndexKey: righe di diff duplicate ammesse
+                    key={`${index}-${line.type}`}
                     className={
                       line.type === "add"
                         ? "bg-emerald-50 text-emerald-800"
                         : line.type === "remove"
-                          ? "bg-red-50 text-red-800"
-                          : "text-slate-500"
+                          ? "bg-red-50 text-red-700"
+                          : "text-slate-600"
                     }
                   >
-                    <span className="inline-block w-4 select-none text-center">
-                      {line.type === "add"
-                        ? "+"
-                        : line.type === "remove"
-                          ? "-"
-                          : " "}
-                    </span>
-                    <span className="whitespace-pre">{line.text}</span>
+                    {line.type === "add"
+                      ? "+ "
+                      : line.type === "remove"
+                        ? "- "
+                        : "  "}
+                    {line.text}
                   </div>
                 ))}
               </div>
+              {plan.warnings.length > 0 && (
+                <div className="space-y-1">
+                  <p className="text-xs font-medium text-amber-700">
+                    {t("haproxy.changeWarnings")}
+                  </p>
+                  <ul className="list-inside list-disc text-[11px] text-amber-700">
+                    {plan.warnings.map((warning) => (
+                      <li key={warning}>{warning}</li>
+                    ))}
+                  </ul>
+                </div>
+              )}
             </div>
-          ) : (
+          )}
+          {!plan && !changed && (
             <p className="text-xs text-slate-500">
               {t("haproxy.rawNoChanges")}
             </p>
@@ -185,11 +299,13 @@ export function HaproxyRawEditorModal({
             </button>
             <button
               type="button"
-              onClick={() => void apply()}
-              disabled={busy || !changed}
+              onClick={() => void (plan ? applyPlan() : preview())}
+              disabled={busy || (!changed && !plan)}
               className="rounded-md bg-slate-900 px-3 py-1 text-sm font-medium text-white disabled:opacity-50"
             >
-              {t("haproxy.rawApply")}
+              {busy
+                ? t("haproxy.configApplying")
+                : t(plan ? "haproxy.applyPlan" : "haproxy.rawApply")}
             </button>
             <button
               type="button"

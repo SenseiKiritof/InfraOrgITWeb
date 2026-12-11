@@ -246,7 +246,13 @@ export function HaproxyConfigurationPanel({
     setMessage(null);
     setActionError(null);
     try {
-      await deleteHaproxyBind(instanceId, frontend, bindName, csrf);
+      await deleteHaproxyBind(
+        instanceId,
+        frontend,
+        bindName,
+        csrf,
+        configuration.configurationVersion,
+      );
       setMessage(t("haproxy.bindDeleted"));
       onApplied();
     } catch (cause) {
@@ -265,7 +271,13 @@ export function HaproxyConfigurationPanel({
     setMessage(null);
     setActionError(null);
     try {
-      await deleteHaproxyServer(instanceId, backend, serverName, csrf);
+      await deleteHaproxyServer(
+        instanceId,
+        backend,
+        serverName,
+        csrf,
+        configuration.configurationVersion,
+      );
       setMessage(t("haproxy.serverDeleted"));
       onApplied();
     } catch (cause) {
@@ -746,6 +758,7 @@ export function HaproxyConfigurationPanel({
           defaultBackend={editFrontend.defaultBackend}
           backends={backendNames}
           csrf={csrf}
+          configurationVersion={configuration.configurationVersion}
           onClose={() => setEditFrontend(null)}
           onApplied={() => {
             onApplied();
@@ -760,6 +773,7 @@ export function HaproxyConfigurationPanel({
           bind={bindEditor.bind}
           certificates={certificates}
           csrf={csrf}
+          configurationVersion={configuration.configurationVersion}
           onClose={() => setBindEditor(null)}
           onApplied={() => {
             onApplied();
@@ -773,6 +787,7 @@ export function HaproxyConfigurationPanel({
           backend={backendEditor.backend}
           mode={backendEditor.mode}
           csrf={csrf}
+          configurationVersion={configuration.configurationVersion}
           onClose={() => setBackendEditor(null)}
           onApplied={() => {
             onApplied();
@@ -786,6 +801,7 @@ export function HaproxyConfigurationPanel({
           backend={serverEditor.backend}
           server={serverEditor.server}
           csrf={csrf}
+          configurationVersion={configuration.configurationVersion}
           onClose={() => setServerEditor(null)}
           onApplied={() => {
             onApplied();
@@ -799,6 +815,7 @@ export function HaproxyConfigurationPanel({
           backend={healthEditor.backend}
           current={healthEditor.current}
           csrf={csrf}
+          configurationVersion={configuration.configurationVersion}
           onClose={() => setHealthEditor(null)}
           onApplied={() => {
             onApplied();
@@ -812,6 +829,7 @@ export function HaproxyConfigurationPanel({
           instanceName={instanceName}
           initialRaw={configuration.raw}
           csrf={csrf}
+          configurationVersion={configuration.configurationVersion}
           onClose={() => setShowRawEditor(false)}
           onApplied={() => {
             onApplied();

@@ -63,6 +63,10 @@ import { TunnelsPage } from "../features/remote/TunnelsPage";
 import type { Menu } from "../lib/api";
 import { getMenus } from "../lib/api";
 import { backAction } from "../lib/back";
+import {
+  getHaproxyDiscovery,
+  isHaproxyMonitoringPending,
+} from "../lib/haproxy";
 import { LanguageProvider, useI18n } from "../lib/i18n";
 import {
   ArrowLeftIcon,
@@ -408,6 +412,7 @@ function MenuList({ menus }: { menus: Menu[] }) {
             >
               <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
               <span className="truncate">{menu.name}</span>
+              {menu.path === "/haproxy" && <HaproxyPendingBadge />}
             </NavLink>
             {menu.children.length > 0 && (
               <div className="ml-3 border-l border-slate-200 pl-2">
@@ -473,6 +478,26 @@ function LoginErrorPage() {
         </a>
       </div>
     </Centered>
+  );
+}
+
+/**
+ * Same count as the badge in the HAProxy page header: the instances whose
+ * monitoring choice is still pending. Same query and same predicate, so the
+ * menu never disagrees with the page. Hidden when nothing is pending.
+ */
+function HaproxyPendingBadge() {
+  const discovery = useQuery({
+    queryKey: ["haproxy", "discovery"],
+    queryFn: getHaproxyDiscovery,
+    refetchInterval: 60_000,
+  });
+  const pending = (discovery.data ?? []).filter(isHaproxyMonitoringPending);
+  if (pending.length === 0) return null;
+  return (
+    <span className="ml-auto rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-medium text-amber-800">
+      {pending.length}
+    </span>
   );
 }
 

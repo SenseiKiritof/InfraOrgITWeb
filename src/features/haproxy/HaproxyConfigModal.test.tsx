@@ -33,6 +33,7 @@ const instance: HaproxyInstance = {
   apiVersion: "v3",
   effectiveApiVersion: "v3",
   monitoringChoice: "Enabled",
+  monitoringChangedAt: null,
   discoveryStatus: "Ready",
   detectedVersion: "2.9",
   detectedConfigPath: "/etc/haproxy/haproxy.cfg",
@@ -52,6 +53,7 @@ const instance: HaproxyInstance = {
   caPem: null,
   hasCredentials: false,
   allowSelfSigned: false,
+  configurationVersion: null,
 };
 
 const existingRoute: HaproxyRoute = {
@@ -101,6 +103,7 @@ const bindConfiguration: HaproxyConfiguration = {
   ],
   backends: [],
   reloads: [],
+  configurationVersion: null,
 };
 
 const certificate: HaproxyCertificate = {
@@ -113,6 +116,8 @@ const certificate: HaproxyCertificate = {
   notAfter: null,
   size: 100,
   collectedAt: "2026-01-01T00:00:00Z",
+  expiring30: false,
+  expiring7: false,
 };
 
 function renderModal(
@@ -137,6 +142,7 @@ function renderModal(
         deployments={overrides.deployments ?? []}
         deploymentsLoading={overrides.deploymentsLoading ?? false}
         csrf="csrf"
+        configurationVersion={null}
         onClose={() => {}}
         onApplied={onApplied}
       />
@@ -145,17 +151,29 @@ function renderModal(
   return onApplied;
 }
 
+async function applyAndConfirm() {
+  fireEvent.click(screen.getByRole("button", { name: "Apply" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Apply plan" }));
+}
+
 describe("HaproxyConfigModal", () => {
   beforeEach(() => {
     vi.stubGlobal(
       "fetch",
-      vi.fn(
-        async () =>
-          new Response(
-            JSON.stringify({ reloadId: "rl-1", status: "Applied" }),
-            { status: 200, headers: { "Content-Type": "application/json" } },
-          ),
-      ),
+      vi.fn(async (url: RequestInfo | URL) => {
+        const body = String(url).includes("/changes/preview")
+          ? {
+              planId: 42,
+              expiresAt: "2026-12-10T10:00:00Z",
+              diff: [{ type: "add", text: "backend be_app" }],
+              warnings: [],
+            }
+          : { planId: 42, status: "Applied" };
+        return new Response(JSON.stringify(body), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        });
+      }),
     );
   });
 
@@ -182,13 +200,13 @@ describe("HaproxyConfigModal", () => {
     fireEvent.change(screen.getByLabelText("Host"), {
       target: { value: "app.example.com" },
     });
-    fireEvent.click(screen.getByRole("button", { name: "Apply" }));
+    await applyAndConfirm();
 
     await waitFor(() =>
       expect(screen.getByText("Configuration applied")).toBeTruthy(),
     );
     const call = vi.mocked(fetch).mock.calls[0];
-    expect(String(call[0])).toBe("/api/haproxy/instances/5/config");
+    expect(String(call[0])).toBe("/api/haproxy/instances/5/changes/preview");
     const body = JSON.parse(String(call[1]?.body));
     expect(body.newFrontend).toBe(true);
     expect(body.newBackend).toBe(true);
@@ -213,7 +231,7 @@ describe("HaproxyConfigModal", () => {
     fireEvent.change(screen.getByLabelText("Host"), {
       target: { value: "app.example.com" },
     });
-    fireEvent.click(screen.getByRole("button", { name: "Apply" }));
+    await applyAndConfirm();
 
     await waitFor(() => expect(onApplied).toHaveBeenCalled());
     const body = JSON.parse(String(vi.mocked(fetch).mock.calls[0][1]?.body));
@@ -300,12 +318,24 @@ describe("HaproxyConfigModal", () => {
       expect(screen.getByText("Configuration applied")).toBeTruthy(),
     );
     const call = vi.mocked(fetch).mock.calls[0];
-    expect(String(call[0])).toBe("/api/haproxy/instances/5/routes/1");
+    expect(String(call[0])).toBe("/api/haproxy/instances/5/routes");
     expect(call[1]?.method).toBe("PUT");
     expect(JSON.parse(String(call[1]?.body))).toEqual({
-      host: "new.example.com",
-      path: "/api",
-      backendName: "be_other",
+      key: {
+        frontend: "fe_main",
+        bind: ":443",
+        mode: "http",
+        host: "app.example.com",
+        path: "/",
+        backend: "be_app",
+        isDefault: false,
+        rawCondition: null,
+      },
+      input: {
+        host: "new.example.com",
+        path: "/api",
+        backendName: "be_other",
+      },
     });
     expect(onApplied).toHaveBeenCalled();
   });
@@ -333,12 +363,20 @@ describe("HaproxyConfigModal", () => {
       expect(screen.getByText("Configuration applied")).toBeTruthy(),
     );
     const call = vi.mocked(fetch).mock.calls[0];
-    expect(String(call[0])).toBe("/api/haproxy/instances/5/routes/1");
+    expect(String(call[0])).toBe("/api/haproxy/instances/5/routes");
     expect(call[1]?.method).toBe("PUT");
     expect(JSON.parse(String(call[1]?.body))).toEqual({
-      host: "",
-      path: "/",
-      backendName: "be_other",
+      key: {
+        frontend: "fe_main",
+        bind: ":443",
+        mode: "http",
+        host: "",
+        path: "/",
+        backend: "be_app",
+        isDefault: true,
+        rawCondition: "default_backend",
+      },
+      input: { host: "", path: "/", backendName: "be_other" },
     });
     expect(onApplied).toHaveBeenCalled();
   });
@@ -354,6 +392,7 @@ describe("HaproxyConfigModal", () => {
           deployments={[]}
           deploymentsLoading={false}
           csrf="csrf"
+          configurationVersion={null}
           onClose={() => {}}
           onApplied={() => {}}
         />
@@ -372,6 +411,7 @@ describe("HaproxyConfigModal", () => {
           deployments={[]}
           deploymentsLoading={false}
           csrf="csrf"
+          configurationVersion={null}
           onClose={() => {}}
           onApplied={() => {}}
         />
@@ -453,7 +493,7 @@ describe("HaproxyConfigModal", () => {
       target: { value: "app.test" },
     });
     fireEvent.click(screen.getByLabelText("SSL"));
-    fireEvent.click(screen.getByRole("button", { name: "Apply" }));
+    await applyAndConfirm();
 
     await waitFor(() =>
       expect(screen.getByText("Configuration applied")).toBeTruthy(),

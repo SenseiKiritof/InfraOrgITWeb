@@ -20,6 +20,7 @@ function renderModal(
         instanceId={5}
         backend="be_main"
         csrf="csrf"
+        configurationVersion={null}
         onClose={onClose}
         onApplied={onApplied}
         {...props}

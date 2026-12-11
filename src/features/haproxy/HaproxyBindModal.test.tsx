@@ -21,6 +21,7 @@ function renderModal(
         frontend="fe_main"
         certificates={[]}
         csrf="csrf"
+        configurationVersion={null}
         onClose={onClose}
         onApplied={onApplied}
         {...props}

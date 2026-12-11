@@ -12,6 +12,7 @@ export function HaproxyHealthCheckModal({
   backend,
   current,
   csrf,
+  configurationVersion,
   onClose,
   onApplied,
 }: {
@@ -19,6 +20,7 @@ export function HaproxyHealthCheckModal({
   backend: string;
   current: HaproxyHealthCheckInput;
   csrf: string;
+  configurationVersion: number | null;
   onClose: () => void;
   onApplied: () => void;
 }) {
@@ -57,7 +59,13 @@ export function HaproxyHealthCheckModal({
               expectedStatus: expectedStatus.trim(),
             }
           : { type, method: null, uri: null, host: null, expectedStatus: null };
-      await updateHaproxyHealthCheck(instanceId, backend, input, csrf);
+      await updateHaproxyHealthCheck(
+        instanceId,
+        backend,
+        input,
+        csrf,
+        configurationVersion,
+      );
       onApplied();
       onClose();
     } catch (cause) {

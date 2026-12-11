@@ -83,6 +83,18 @@ export interface Topology {
   proxyConnections: TopologyProxyConnection[];
   virtualHosts?: TopologyVirtualHost[];
   dependencies?: TopologyDependency[];
+  // Archi derivati dai soli binding Confirmed: mai persistiti.
+  haproxyEdges?: TopologyHaproxyEdge[];
+}
+
+export interface TopologyHaproxyEdge {
+  bindingId: number;
+  sourceServerId: number;
+  sourceServerApplicationId: number | null;
+  proxyRouteId: number;
+  proxyConnectionId: number;
+  host: string;
+  route: string;
 }
 
 export type DiagramScopeType = "Provider" | "ProviderEnvironment" | "Project";
