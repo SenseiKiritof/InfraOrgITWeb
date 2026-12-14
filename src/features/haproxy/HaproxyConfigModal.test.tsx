@@ -475,6 +475,28 @@ describe("HaproxyConfigModal", () => {
     ).toBeTruthy();
   });
 
+  it("offers a configured backend that has no route", () => {
+    renderModal([existingRoute], vi.fn(), null, {
+      configuration: {
+        raw: "",
+        global: {},
+        defaults: [],
+        frontends: [],
+        backends: [
+          { name: "be_app", mode: "http" },
+          { name: "be_orphan", mode: "tcp" },
+        ],
+        reloads: [],
+        configurationVersion: null,
+      },
+    });
+
+    const backend = screen.getByLabelText("Backend") as HTMLSelectElement;
+    const values = [...backend.options].map((option) => option.value);
+    expect(values).toContain("be_orphan");
+    expect(values).toContain("be_app");
+  });
+
   it("submits the SSL bind attributes", async () => {
     const onApplied = renderModal([], vi.fn(), null, {
       certificates: [certificate],

@@ -1,8 +1,12 @@
-import { cleanup, render, screen } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { ApiError } from "../../lib/api";
 import type { HaproxyConfiguration } from "../../lib/haproxy";
 import { LanguageProvider } from "../../lib/i18n";
-import { HaproxyConfigurationPanel } from "./HaproxyConfigurationPanel";
+import {
+  backendDeleteError,
+  HaproxyConfigurationPanel,
+} from "./HaproxyConfigurationPanel";
 
 const configuration: HaproxyConfiguration = {
   raw: "global\n  maxconn 1024\n",
@@ -77,7 +81,16 @@ const renderPanel = (
     </LanguageProvider>,
   );
 
-afterEach(cleanup);
+const confirmSpy = () => {
+  const spy = vi.fn(() => true);
+  vi.stubGlobal("confirm", spy);
+  return spy;
+};
+
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
 
 describe("HaproxyConfigurationPanel", () => {
   it("shows the loading state", () => {
@@ -102,5 +115,100 @@ describe("HaproxyConfigurationPanel", () => {
     renderPanel();
     expect(screen.getByText("L'ultimo reload non è riuscito.")).toBeTruthy();
     expect(screen.getByText("config validation error")).toBeTruthy();
+  });
+
+  it("offers the backend actions only with canManage", () => {
+    const { rerender } = render(
+      <LanguageProvider initialLanguage="it">
+        <HaproxyConfigurationPanel
+          instanceId={1}
+          instanceName="haproxy-test"
+          configuration={configuration}
+          loading={false}
+          error={null}
+          canManage={false}
+          certificates={[]}
+          csrf="csrf"
+          onApplied={() => {}}
+        />
+      </LanguageProvider>,
+    );
+    expect(screen.queryByRole("button", { name: "Nuovo backend" })).toBeNull();
+    expect(
+      screen.queryByRole("button", { name: "Elimina backend" }),
+    ).toBeNull();
+
+    rerender(
+      <LanguageProvider initialLanguage="it">
+        <HaproxyConfigurationPanel
+          instanceId={1}
+          instanceName="haproxy-test"
+          configuration={configuration}
+          loading={false}
+          error={null}
+          canManage={true}
+          certificates={[]}
+          csrf="csrf"
+          onApplied={() => {}}
+        />
+      </LanguageProvider>,
+    );
+    expect(screen.getByRole("button", { name: "Nuovo backend" })).toBeTruthy();
+    expect(
+      screen.getByRole("button", { name: "Elimina backend" }),
+    ).toBeTruthy();
+  });
+
+  it("deletes a backend after the confirmation and reports it", async () => {
+    const confirm = confirmSpy();
+    const onApplied = vi.fn();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(
+        async () =>
+          new Response(
+            JSON.stringify({ reloadId: "rl-1", status: "succeeded" }),
+            { status: 200, headers: { "Content-Type": "application/json" } },
+          ),
+      ),
+    );
+
+    renderPanel({ canManage: true, onApplied });
+    screen.getByRole("button", { name: "Elimina backend" }).click();
+
+    await waitFor(() => expect(onApplied).toHaveBeenCalled());
+    expect(confirm).toHaveBeenCalledWith(
+      expect.stringContaining("viene salvato uno snapshot"),
+    );
+    const call = vi.mocked(fetch).mock.calls[0];
+    expect(String(call[0])).toBe(
+      "/api/haproxy/instances/1/backends/be_onestep_portal",
+    );
+    expect(call[1]?.method).toBe("DELETE");
+    expect(screen.getByText("Backend eliminato.")).toBeTruthy();
+  });
+
+  it("explains why a backend in use cannot be deleted", () => {
+    const t = (key: string, params?: Record<string, string | number>) =>
+      params?.references ? `${key}:${params.references}` : key;
+
+    expect(
+      backendDeleteError(
+        new ApiError(
+          409,
+          "backend_in_use",
+          "frontend fe_main (default_backend)",
+        ),
+        t,
+      ),
+    ).toBe("haproxy.backendInUse:frontend fe_main (default_backend)");
+  });
+
+  it("keeps the API message when the delete fails for another reason", () => {
+    const t = (key: string) => key;
+
+    expect(
+      backendDeleteError(new ApiError(502, "haproxy_config_failed", "boom"), t),
+    ).toBe("boom");
   });
 });

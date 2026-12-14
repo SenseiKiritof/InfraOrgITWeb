@@ -2,6 +2,7 @@ import { useState } from "react";
 import {
   createHaproxyServer,
   type HaproxyServerInput,
+  isConfigurationDrift,
   updateHaproxyServer,
 } from "../../lib/haproxy";
 import { useI18n } from "../../lib/i18n";
@@ -94,9 +95,16 @@ export function HaproxyServerModal({
       onApplied();
       onClose();
     } catch (cause) {
-      setError(
-        cause instanceof Error ? cause.message : t("haproxy.serverSaveFailed"),
-      );
+      if (isConfigurationDrift(cause)) {
+        setError(t("haproxy.configurationDrift"));
+        onApplied();
+      } else {
+        setError(
+          cause instanceof Error
+            ? cause.message
+            : t("haproxy.serverSaveFailed"),
+        );
+      }
     } finally {
       setBusy(false);
     }

@@ -1122,6 +1122,21 @@ export function deleteHaproxyBind(
 
 export interface HaproxyBackendUpdateInput {
   mode: "http" | "tcp";
+  balance?: HaproxyBackendBalance | null;
+}
+
+export type HaproxyBackendBalance =
+  | "roundrobin"
+  | "static-rr"
+  | "leastconn"
+  | "first"
+  | "source"
+  | "random";
+
+export interface HaproxyBackendCreateInput {
+  name: string;
+  mode: "http" | "tcp";
+  balance?: HaproxyBackendBalance | null;
 }
 
 export interface HaproxyServerInput {
@@ -1139,6 +1154,39 @@ export interface HaproxyHealthCheckInput {
   uri?: string | null;
   host?: string | null;
   expectedStatus?: string | null;
+}
+
+export function createHaproxyBackend(
+  instanceId: number,
+  input: HaproxyBackendCreateInput,
+  csrf: string,
+  configurationVersion: number | null,
+): Promise<HaproxyConfigResult> {
+  return apiFetch<HaproxyConfigResult>(
+    `/api/haproxy/instances/${instanceId}/backends`,
+    {
+      method: "POST",
+      body: JSON.stringify(input),
+      headers: configHeaders(configurationVersion),
+    },
+    csrf,
+  );
+}
+
+export function deleteHaproxyBackend(
+  instanceId: number,
+  backend: string,
+  csrf: string,
+  configurationVersion: number | null,
+): Promise<HaproxyConfigResult> {
+  return apiFetch<HaproxyConfigResult>(
+    `/api/haproxy/instances/${instanceId}/backends/${encodeURIComponent(backend)}`,
+    {
+      method: "DELETE",
+      headers: configHeaders(configurationVersion),
+    },
+    csrf,
+  );
 }
 
 export function updateHaproxyBackend(
