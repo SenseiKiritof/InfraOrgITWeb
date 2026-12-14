@@ -870,15 +870,16 @@ export function HaproxyConfigurationPanel({
           csrf={csrf}
           configurationVersion={configuration.configurationVersion}
           onClose={() => setBackendEditor(null)}
-          onApplied={() =>
+          onApplied={() => {
+            onApplied();
             setMessage(
               t(
                 backendEditor.backend
                   ? "haproxy.backendSaved"
                   : "haproxy.backendCreated",
               ),
-            )
-          }
+            );
+          }}
           onDrift={() => {
             setMessage(null);
             setActionError(null);
@@ -894,7 +895,10 @@ export function HaproxyConfigurationPanel({
           csrf={csrf}
           configurationVersion={configuration.configurationVersion}
           onClose={() => setServerEditor(null)}
-          onApplied={() => setMessage(t("haproxy.serverSaved"))}
+          onApplied={() => {
+            onApplied();
+            setMessage(t("haproxy.serverSaved"));
+          }}
           onDrift={() => {
             setMessage(null);
             setActionError(null);
@@ -910,7 +914,10 @@ export function HaproxyConfigurationPanel({
           csrf={csrf}
           configurationVersion={configuration.configurationVersion}
           onClose={() => setHealthEditor(null)}
-          onApplied={() => setMessage(t("haproxy.healthCheckSaved"))}
+          onApplied={() => {
+            onApplied();
+            setMessage(t("haproxy.healthCheckSaved"));
+          }}
           onDrift={() => {
             setMessage(null);
             setActionError(null);

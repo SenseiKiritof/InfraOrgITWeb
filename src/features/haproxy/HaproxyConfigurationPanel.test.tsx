@@ -239,6 +239,84 @@ describe("HaproxyConfigurationPanel", () => {
     expect(onApplied).toHaveBeenCalled();
   });
 
+  it("reloads and confirms after a successful backend save", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(
+        async () =>
+          new Response(
+            JSON.stringify({ reloadId: "rl-1", status: "succeeded" }),
+            { status: 200, headers: { "Content-Type": "application/json" } },
+          ),
+      ),
+    );
+    const onApplied = vi.fn();
+    renderPanel({ canManage: true, onApplied });
+    fireEvent.click(screen.getByRole("button", { name: "Nuovo backend" }));
+
+    const dialog = screen.getByRole("dialog", { name: "Nuovo backend" });
+    fireEvent.change(screen.getByLabelText("Nome"), {
+      target: { value: "be_new" },
+    });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Salva" }));
+
+    await waitFor(() => expect(onApplied).toHaveBeenCalled());
+    expect(screen.getByText("Backend creato.")).toBeTruthy();
+  });
+
+  it("reloads and confirms after a successful server save", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(
+        async () =>
+          new Response(
+            JSON.stringify({ reloadId: "rl-1", status: "succeeded" }),
+            { status: 200, headers: { "Content-Type": "application/json" } },
+          ),
+      ),
+    );
+    const onApplied = vi.fn();
+    renderPanel({ canManage: true, onApplied });
+    fireEvent.click(screen.getByRole("button", { name: "Aggiungi server" }));
+
+    const dialog = screen.getByRole("dialog", { name: "Aggiungi server" });
+    fireEvent.change(screen.getByLabelText("Server"), {
+      target: { value: "srv2" },
+    });
+    fireEvent.change(screen.getByLabelText("Indirizzo"), {
+      target: { value: "127.0.0.1" },
+    });
+    fireEvent.change(screen.getByLabelText("Porta"), {
+      target: { value: "8081" },
+    });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Salva" }));
+
+    await waitFor(() => expect(onApplied).toHaveBeenCalled());
+    expect(screen.getByText("Server salvato.")).toBeTruthy();
+  });
+
+  it("reloads and confirms after a successful health check save", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(
+        async () =>
+          new Response(
+            JSON.stringify({ reloadId: "rl-1", status: "succeeded" }),
+            { status: 200, headers: { "Content-Type": "application/json" } },
+          ),
+      ),
+    );
+    const onApplied = vi.fn();
+    renderPanel({ canManage: true, onApplied });
+    fireEvent.click(screen.getByRole("button", { name: "Modifica health check" }));
+
+    const dialog = screen.getByRole("dialog");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Salva" }));
+
+    await waitFor(() => expect(onApplied).toHaveBeenCalled());
+    expect(screen.getByText("Health check aggiornato.")).toBeTruthy();
+  });
+
   it("shows the backend_in_use refusal on screen", async () => {
     const confirm = confirmSpy();
     vi.stubGlobal(
