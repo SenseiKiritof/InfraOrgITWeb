@@ -1,4 +1,11 @@
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "../../lib/api";
 import type { HaproxyConfiguration } from "../../lib/haproxy";
@@ -174,7 +181,7 @@ describe("HaproxyConfigurationPanel", () => {
     );
 
     renderPanel({ canManage: true, onApplied });
-    screen.getByRole("button", { name: "Elimina backend" }).click();
+    fireEvent.click(screen.getByRole("button", { name: "Elimina backend" }));
 
     await waitFor(() => expect(onApplied).toHaveBeenCalled());
     expect(confirm).toHaveBeenCalledWith(
@@ -186,6 +193,78 @@ describe("HaproxyConfigurationPanel", () => {
     );
     expect(call[1]?.method).toBe("DELETE");
     expect(screen.getByText("Backend eliminato.")).toBeTruthy();
+  });
+
+  it("opens the create dialog from Nuovo backend", () => {
+    renderPanel({ canManage: true });
+    fireEvent.click(screen.getByRole("button", { name: "Nuovo backend" }));
+
+    const dialog = screen.getByRole("dialog", { name: "Nuovo backend" });
+    expect(dialog).toBeTruthy();
+    expect(screen.getByLabelText("Nome")).toBeTruthy();
+  });
+
+  it("does not show a success banner when the save drifts", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(
+        async () =>
+          new Response(
+            JSON.stringify({
+              code: "configuration_drift",
+              detail: "La configurazione HAProxy è cambiata.",
+            }),
+            { status: 409, headers: { "Content-Type": "application/json" } },
+          ),
+      ),
+    );
+    const onApplied = vi.fn();
+    renderPanel({ canManage: true, onApplied });
+    fireEvent.click(screen.getByRole("button", { name: "Nuovo backend" }));
+
+    const dialog = screen.getByRole("dialog", { name: "Nuovo backend" });
+    fireEvent.change(screen.getByLabelText("Nome"), {
+      target: { value: "be_new" },
+    });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Salva" }));
+
+    await waitFor(() =>
+      expect(
+        within(dialog).getByText(
+          "La configurazione HAProxy è cambiata. Ricarica i dati e riprova.",
+        ),
+      ).toBeTruthy(),
+    );
+    expect(screen.queryByText("Backend creato.")).toBeNull();
+    expect(onApplied).toHaveBeenCalled();
+  });
+
+  it("shows the backend_in_use refusal on screen", async () => {
+    const confirm = confirmSpy();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(
+        async () =>
+          new Response(
+            JSON.stringify({
+              code: "backend_in_use",
+              detail: "frontend fe_main (default_backend)",
+            }),
+            { status: 409, headers: { "Content-Type": "application/json" } },
+          ),
+      ),
+    );
+    renderPanel({ canManage: true });
+    fireEvent.click(screen.getByRole("button", { name: "Elimina backend" }));
+
+    expect(confirm).toHaveBeenCalled();
+    await waitFor(() =>
+      expect(
+        screen.getByText(
+          "Il backend è in uso: rimuovere prima questi riferimenti. frontend fe_main (default_backend)",
+        ),
+      ).toBeTruthy(),
+    );
   });
 
   it("explains why a backend in use cannot be deleted", () => {

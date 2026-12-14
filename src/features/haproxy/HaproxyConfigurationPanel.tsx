@@ -340,6 +340,8 @@ export function HaproxyConfigurationPanel({
       onApplied();
     } catch (cause) {
       if (isConfigurationDrift(cause)) {
+        // A drift is not a success: reload, but never leave a green banner.
+        setMessage(null);
         setActionError(t("haproxy.configurationDrift"));
         onApplied();
       } else {
@@ -868,15 +870,19 @@ export function HaproxyConfigurationPanel({
           csrf={csrf}
           configurationVersion={configuration.configurationVersion}
           onClose={() => setBackendEditor(null)}
-          onApplied={() => {
-            onApplied();
+          onApplied={() =>
             setMessage(
               t(
                 backendEditor.backend
                   ? "haproxy.backendSaved"
                   : "haproxy.backendCreated",
               ),
-            );
+            )
+          }
+          onDrift={() => {
+            setMessage(null);
+            setActionError(null);
+            onApplied();
           }}
         />
       )}
@@ -888,9 +894,11 @@ export function HaproxyConfigurationPanel({
           csrf={csrf}
           configurationVersion={configuration.configurationVersion}
           onClose={() => setServerEditor(null)}
-          onApplied={() => {
+          onApplied={() => setMessage(t("haproxy.serverSaved"))}
+          onDrift={() => {
+            setMessage(null);
+            setActionError(null);
             onApplied();
-            setMessage(t("haproxy.serverSaved"));
           }}
         />
       )}
@@ -902,9 +910,11 @@ export function HaproxyConfigurationPanel({
           csrf={csrf}
           configurationVersion={configuration.configurationVersion}
           onClose={() => setHealthEditor(null)}
-          onApplied={() => {
+          onApplied={() => setMessage(t("haproxy.healthCheckSaved"))}
+          onDrift={() => {
+            setMessage(null);
+            setActionError(null);
             onApplied();
-            setMessage(t("haproxy.healthCheckSaved"));
           }}
         />
       )}

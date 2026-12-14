@@ -24,6 +24,7 @@ export function HaproxyBackendEditModal({
   configurationVersion,
   onClose,
   onApplied,
+  onDrift,
 }: {
   instanceId: number;
   backend?: string;
@@ -32,8 +33,10 @@ export function HaproxyBackendEditModal({
   configurationVersion: number | null;
   onClose: () => void;
   onApplied: () => void;
+  onDrift?: () => void;
 }) {
   const { t } = useI18n();
+  const refreshAfterDrift = onDrift ?? onApplied;
   const [backendName, setBackendName] = useState(backend ?? "");
   const [backendMode, setBackendMode] = useState<"http" | "tcp">(
     mode ?? "http",
@@ -74,15 +77,17 @@ export function HaproxyBackendEditModal({
       onClose();
     } catch (cause) {
       if (isConfigurationDrift(cause)) {
+        // The panel must reload, but showing "saved" would be a lie: this
+        // callback exists so it can refresh without the green banner.
         setError(t("haproxy.configurationDrift"));
-        onApplied();
+        refreshAfterDrift();
       } else {
         setError(
           cause instanceof Error
             ? cause.message
             : t(
                 backend
-                  ? "haproxy.backendDeleteFailed"
+                  ? "haproxy.backendSaveFailed"
                   : "haproxy.backendCreateFailed",
               ),
         );

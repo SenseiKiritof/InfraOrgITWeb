@@ -1052,6 +1052,7 @@ const it = {
   "haproxy.backendBalance": "Bilanciamento",
   "haproxy.backendBalanceUnchanged": "Invariato",
   "haproxy.backendCreateFailed": "Creazione del backend non riuscita.",
+  "haproxy.backendSaveFailed": "Salvataggio del backend non riuscito.",
   "haproxy.backendDeleteFailed": "Eliminazione del backend non riuscita.",
   "haproxy.backendDeleteConfirm":
     'Eliminare il backend "{name}"? Prima dell\'eliminazione viene salvato uno snapshot per il rollback.',
@@ -2774,6 +2775,7 @@ const en: Record<TranslationKey, string> = {
   "haproxy.backendBalance": "Balancing",
   "haproxy.backendBalanceUnchanged": "Unchanged",
   "haproxy.backendCreateFailed": "Failed to create the backend.",
+  "haproxy.backendSaveFailed": "Failed to save the backend.",
   "haproxy.backendDeleteFailed": "Failed to delete the backend.",
   "haproxy.backendDeleteConfirm":
     'Delete the backend "{name}"? A snapshot is saved for rollback before the deletion.',

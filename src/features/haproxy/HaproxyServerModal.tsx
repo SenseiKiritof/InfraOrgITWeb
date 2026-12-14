@@ -15,6 +15,7 @@ export function HaproxyServerModal({
   configurationVersion,
   onClose,
   onApplied,
+  onDrift,
 }: {
   instanceId: number;
   backend: string;
@@ -23,8 +24,10 @@ export function HaproxyServerModal({
   configurationVersion: number | null;
   onClose: () => void;
   onApplied: () => void;
+  onDrift?: () => void;
 }) {
   const { t } = useI18n();
+  const refreshAfterDrift = onDrift ?? onApplied;
   const [name, setName] = useState(server?.name ?? "");
   const [address, setAddress] = useState(server?.address ?? "");
   const [port, setPort] = useState(String(server?.port ?? 80));
@@ -97,7 +100,7 @@ export function HaproxyServerModal({
     } catch (cause) {
       if (isConfigurationDrift(cause)) {
         setError(t("haproxy.configurationDrift"));
-        onApplied();
+        refreshAfterDrift();
       } else {
         setError(
           cause instanceof Error

@@ -16,6 +16,7 @@ export function HaproxyHealthCheckModal({
   configurationVersion,
   onClose,
   onApplied,
+  onDrift,
 }: {
   instanceId: number;
   backend: string;
@@ -24,8 +25,10 @@ export function HaproxyHealthCheckModal({
   configurationVersion: number | null;
   onClose: () => void;
   onApplied: () => void;
+  onDrift?: () => void;
 }) {
   const { t } = useI18n();
+  const refreshAfterDrift = onDrift ?? onApplied;
   const [type, setType] = useState<HealthCheckType>(current.type);
   const [method, setMethod] = useState(current.method ?? "GET");
   const [uri, setUri] = useState(current.uri ?? "/health");
@@ -72,7 +75,7 @@ export function HaproxyHealthCheckModal({
     } catch (cause) {
       if (isConfigurationDrift(cause)) {
         setError(t("haproxy.configurationDrift"));
-        onApplied();
+        refreshAfterDrift();
       } else {
         setError(
           cause instanceof Error ? cause.message : t("haproxy.configFailed"),
