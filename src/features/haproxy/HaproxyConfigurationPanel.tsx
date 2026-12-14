@@ -1,6 +1,8 @@
 import { useState } from "react";
+import { ApiError } from "../../lib/api";
 import { formatDateTime } from "../../lib/format";
 import {
+  deleteHaproxyBackend,
   deleteHaproxyBind,
   deleteHaproxyServer,
   type HaproxyCertificate,
@@ -8,8 +10,9 @@ import {
   type HaproxyHealthCheckInput,
   type HaproxyReload,
   type HaproxyServerInput,
+  isConfigurationDrift,
 } from "../../lib/haproxy";
-import { type Language, useI18n } from "../../lib/i18n";
+import { type Language, type TranslationKey, useI18n } from "../../lib/i18n";
 import { HaproxyBackendEditModal } from "./HaproxyBackendEditModal";
 import { HaproxyBindModal, type HaproxyBindValue } from "./HaproxyBindModal";
 import { HaproxyFrontendEditModal } from "./HaproxyFrontendEditModal";
@@ -41,8 +44,8 @@ interface BindEditorState {
 }
 
 interface BackendEditorState {
-  backend: string;
-  mode: "http" | "tcp";
+  backend?: string;
+  mode?: "http" | "tcp";
 }
 
 interface ServerEditorState {
@@ -73,6 +76,23 @@ function asArray(value: unknown): unknown[] {
 function text(value: unknown, fallback = "—"): string {
   if (value === null || value === undefined || value === "") return fallback;
   return String(value);
+}
+
+/**
+ * A backend delete can be refused because a frontend still points at it. The
+ * API answers 409 backend_in_use with the reference list as the detail, so the
+ * translated sentence is composed here; every other failure keeps the API
+ * message.
+ */
+export function backendDeleteError(
+  cause: unknown,
+  t: (key: TranslationKey, params?: Record<string, string | number>) => string,
+): string {
+  if (cause instanceof ApiError && cause.code === "backend_in_use")
+    return t("haproxy.backendInUse", { references: cause.message });
+  return cause instanceof Error
+    ? cause.message
+    : t("haproxy.backendDeleteFailed");
 }
 
 function bindValue(bind: Record<string, unknown>): HaproxyBindValue {
@@ -256,9 +276,16 @@ export function HaproxyConfigurationPanel({
       setMessage(t("haproxy.bindDeleted"));
       onApplied();
     } catch (cause) {
-      setActionError(
-        cause instanceof Error ? cause.message : t("haproxy.deleteBindFailed"),
-      );
+      if (isConfigurationDrift(cause)) {
+        setActionError(t("haproxy.configurationDrift"));
+        onApplied();
+      } else {
+        setActionError(
+          cause instanceof Error
+            ? cause.message
+            : t("haproxy.deleteBindFailed"),
+        );
+      }
     } finally {
       setBusy(false);
     }
@@ -281,11 +308,45 @@ export function HaproxyConfigurationPanel({
       setMessage(t("haproxy.serverDeleted"));
       onApplied();
     } catch (cause) {
-      setActionError(
-        cause instanceof Error
-          ? cause.message
-          : t("haproxy.serverDeleteFailed"),
+      if (isConfigurationDrift(cause)) {
+        setActionError(t("haproxy.configurationDrift"));
+        onApplied();
+      } else {
+        setActionError(
+          cause instanceof Error
+            ? cause.message
+            : t("haproxy.serverDeleteFailed"),
+        );
+      }
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const removeBackend = async (backend: string) => {
+    if (!window.confirm(t("haproxy.backendDeleteConfirm", { name: backend })))
+      return;
+    setBusy(true);
+    setMessage(null);
+    setActionError(null);
+    try {
+      await deleteHaproxyBackend(
+        instanceId,
+        backend,
+        csrf,
+        configuration.configurationVersion,
       );
+      setMessage(t("haproxy.backendDeleted"));
+      onApplied();
+    } catch (cause) {
+      if (isConfigurationDrift(cause)) {
+        // A drift is not a success: reload, but never leave a green banner.
+        setMessage(null);
+        setActionError(t("haproxy.configurationDrift"));
+        onApplied();
+      } else {
+        setActionError(backendDeleteError(cause, t));
+      }
     } finally {
       setBusy(false);
     }
@@ -534,9 +595,21 @@ export function HaproxyConfigurationPanel({
       </section>
 
       <section className="space-y-2">
-        <h4 className="text-xs font-semibold uppercase tracking-wide text-slate-500">
-          {t("haproxy.backends")}
-        </h4>
+        <div className="flex items-center justify-between gap-2">
+          <h4 className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+            {t("haproxy.backends")}
+          </h4>
+          {canManage && (
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => setBackendEditor({})}
+              className="rounded border border-slate-300 px-2 py-0.5 text-[10px] disabled:opacity-40"
+            >
+              {t("haproxy.addBackend")}
+            </button>
+          )}
+        </div>
         {configuration.backends.map((item) => {
           const backend = asRecord(item);
           const backendName = text(backend.name);
@@ -589,6 +662,14 @@ export function HaproxyConfigurationPanel({
                       className="rounded border border-slate-300 px-2 py-0.5 text-[10px] disabled:opacity-40"
                     >
                       {t("haproxy.addServer")}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => void removeBackend(backendName)}
+                      className="rounded border border-red-300 px-2 py-0.5 text-[10px] text-red-700 disabled:opacity-40"
+                    >
+                      {t("haproxy.deleteBackend")}
                     </button>
                   </span>
                 )}
@@ -791,7 +872,18 @@ export function HaproxyConfigurationPanel({
           onClose={() => setBackendEditor(null)}
           onApplied={() => {
             onApplied();
-            setMessage(t("haproxy.backendSaved"));
+            setMessage(
+              t(
+                backendEditor.backend
+                  ? "haproxy.backendSaved"
+                  : "haproxy.backendCreated",
+              ),
+            );
+          }}
+          onDrift={() => {
+            setMessage(null);
+            setActionError(null);
+            onApplied();
           }}
         />
       )}
@@ -807,6 +899,11 @@ export function HaproxyConfigurationPanel({
             onApplied();
             setMessage(t("haproxy.serverSaved"));
           }}
+          onDrift={() => {
+            setMessage(null);
+            setActionError(null);
+            onApplied();
+          }}
         />
       )}
       {healthEditor && (
@@ -820,6 +917,11 @@ export function HaproxyConfigurationPanel({
           onApplied={() => {
             onApplied();
             setMessage(t("haproxy.healthCheckSaved"));
+          }}
+          onDrift={() => {
+            setMessage(null);
+            setActionError(null);
+            onApplied();
           }}
         />
       )}

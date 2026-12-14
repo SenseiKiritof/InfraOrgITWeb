@@ -1,6 +1,20 @@
 import { useState } from "react";
-import { updateHaproxyBackend } from "../../lib/haproxy";
+import {
+  createHaproxyBackend,
+  type HaproxyBackendBalance,
+  isConfigurationDrift,
+  updateHaproxyBackend,
+} from "../../lib/haproxy";
 import { useI18n } from "../../lib/i18n";
+
+const balances: HaproxyBackendBalance[] = [
+  "roundrobin",
+  "static-rr",
+  "leastconn",
+  "first",
+  "source",
+  "random",
+];
 
 export function HaproxyBackendEditModal({
   instanceId,
@@ -10,17 +24,28 @@ export function HaproxyBackendEditModal({
   configurationVersion,
   onClose,
   onApplied,
+  onDrift,
 }: {
   instanceId: number;
-  backend: string;
-  mode: "http" | "tcp";
+  backend?: string;
+  mode?: "http" | "tcp";
   csrf: string;
   configurationVersion: number | null;
   onClose: () => void;
   onApplied: () => void;
+  onDrift?: () => void;
 }) {
   const { t } = useI18n();
-  const [backendMode, setBackendMode] = useState<"http" | "tcp">(mode);
+  const refreshAfterDrift = onDrift ?? onApplied;
+  const [backendName, setBackendName] = useState(backend ?? "");
+  const [backendMode, setBackendMode] = useState<"http" | "tcp">(
+    mode ?? "http",
+  );
+  // Empty means "invariato": a backend that already has a balance keeps it
+  // unless the operator picks another algorithm.
+  const [backendBalance, setBackendBalance] = useState<
+    HaproxyBackendBalance | ""
+  >("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -28,19 +53,45 @@ export function HaproxyBackendEditModal({
     setBusy(true);
     setError(null);
     try {
-      await updateHaproxyBackend(
-        instanceId,
-        backend,
-        { mode: backendMode },
-        csrf,
-        configurationVersion,
-      );
+      if (backend) {
+        await updateHaproxyBackend(
+          instanceId,
+          backend,
+          { mode: backendMode, balance: backendBalance || null },
+          csrf,
+          configurationVersion,
+        );
+      } else {
+        await createHaproxyBackend(
+          instanceId,
+          {
+            name: backendName.trim(),
+            mode: backendMode,
+            balance: backendBalance || null,
+          },
+          csrf,
+          configurationVersion,
+        );
+      }
       onApplied();
       onClose();
     } catch (cause) {
-      setError(
-        cause instanceof Error ? cause.message : t("haproxy.configFailed"),
-      );
+      if (isConfigurationDrift(cause)) {
+        // The panel must reload, but showing "saved" would be a lie: this
+        // callback exists so it can refresh without the green banner.
+        setError(t("haproxy.configurationDrift"));
+        refreshAfterDrift();
+      } else {
+        setError(
+          cause instanceof Error
+            ? cause.message
+            : t(
+                backend
+                  ? "haproxy.backendSaveFailed"
+                  : "haproxy.backendCreateFailed",
+              ),
+        );
+      }
     } finally {
       setBusy(false);
     }
@@ -54,15 +105,17 @@ export function HaproxyBackendEditModal({
       <section
         role="dialog"
         aria-modal="true"
-        aria-label={t("haproxy.editBackend")}
+        aria-label={t(backend ? "haproxy.editBackend" : "haproxy.newBackend")}
         className="flex max-h-[calc(100vh-2rem)] w-full max-w-lg flex-col overflow-hidden rounded-lg bg-white shadow-xl"
       >
         <div className="flex shrink-0 items-start justify-between gap-4 border-b border-slate-200 px-5 py-4">
           <div>
             <h2 className="text-sm font-semibold uppercase tracking-wide text-slate-500">
-              {t("haproxy.editBackend")}
+              {t(backend ? "haproxy.editBackend" : "haproxy.newBackend")}
             </h2>
-            <p className="mt-1 font-mono text-xs text-slate-600">{backend}</p>
+            {backend ? (
+              <p className="mt-1 font-mono text-xs text-slate-600">{backend}</p>
+            ) : null}
           </div>
           <button
             type="button"
@@ -74,6 +127,17 @@ export function HaproxyBackendEditModal({
         </div>
 
         <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-5 py-4 text-sm">
+          {backend ? null : (
+            <label className="flex flex-col gap-1 text-xs text-slate-500">
+              {t("haproxy.backendName")}
+              <input
+                value={backendName}
+                onChange={(event) => setBackendName(event.target.value)}
+                className={`${fieldClass} font-mono`}
+              />
+            </label>
+          )}
+
           <label className="flex flex-col gap-1 text-xs text-slate-500">
             {t("haproxy.backendMode")}
             <select
@@ -85,6 +149,26 @@ export function HaproxyBackendEditModal({
             >
               <option value="http">HTTP</option>
               <option value="tcp">TCP</option>
+            </select>
+          </label>
+
+          <label className="flex flex-col gap-1 text-xs text-slate-500">
+            {t("haproxy.backendBalance")}
+            <select
+              value={backendBalance}
+              onChange={(event) =>
+                setBackendBalance(
+                  event.target.value as HaproxyBackendBalance | "",
+                )
+              }
+              className={fieldClass}
+            >
+              <option value="">{t("haproxy.backendBalanceUnchanged")}</option>
+              {balances.map((item) => (
+                <option key={item} value={item}>
+                  {item}
+                </option>
+              ))}
             </select>
           </label>
 
