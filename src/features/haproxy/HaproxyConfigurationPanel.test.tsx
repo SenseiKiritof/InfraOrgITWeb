@@ -308,7 +308,9 @@ describe("HaproxyConfigurationPanel", () => {
     );
     const onApplied = vi.fn();
     renderPanel({ canManage: true, onApplied });
-    fireEvent.click(screen.getByRole("button", { name: "Modifica health check" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Modifica health check" }),
+    );
 
     const dialog = screen.getByRole("dialog");
     fireEvent.click(within(dialog).getByRole("button", { name: "Salva" }));
