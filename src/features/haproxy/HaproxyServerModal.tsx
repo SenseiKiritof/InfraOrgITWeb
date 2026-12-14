@@ -2,6 +2,7 @@ import { useState } from "react";
 import {
   createHaproxyServer,
   type HaproxyServerInput,
+  isConfigurationDrift,
   updateHaproxyServer,
 } from "../../lib/haproxy";
 import { useI18n } from "../../lib/i18n";
@@ -14,6 +15,7 @@ export function HaproxyServerModal({
   configurationVersion,
   onClose,
   onApplied,
+  onDrift,
 }: {
   instanceId: number;
   backend: string;
@@ -22,8 +24,10 @@ export function HaproxyServerModal({
   configurationVersion: number | null;
   onClose: () => void;
   onApplied: () => void;
+  onDrift?: () => void;
 }) {
   const { t } = useI18n();
+  const refreshAfterDrift = onDrift ?? onApplied;
   const [name, setName] = useState(server?.name ?? "");
   const [address, setAddress] = useState(server?.address ?? "");
   const [port, setPort] = useState(String(server?.port ?? 80));
@@ -94,9 +98,16 @@ export function HaproxyServerModal({
       onApplied();
       onClose();
     } catch (cause) {
-      setError(
-        cause instanceof Error ? cause.message : t("haproxy.serverSaveFailed"),
-      );
+      if (isConfigurationDrift(cause)) {
+        setError(t("haproxy.configurationDrift"));
+        refreshAfterDrift();
+      } else {
+        setError(
+          cause instanceof Error
+            ? cause.message
+            : t("haproxy.serverSaveFailed"),
+        );
+      }
     } finally {
       setBusy(false);
     }

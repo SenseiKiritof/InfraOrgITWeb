@@ -97,11 +97,32 @@ export function HaproxyConfigModal({
       ? "haproxy.configEditHint"
       : "haproxy.configHint";
   const frontends = distinct(routes.map((item) => item.frontend));
-  const backends = distinct(routes.map((item) => item.backend));
+  // A backend with no route is still real: the configuration is the source of
+  // truth, and the routes only add the ones this modal can bind to.
+  const configuredBackends = (configuration?.backends ?? [])
+    .map((item) =>
+      typeof item === "object" && item !== null
+        ? (item as { name?: unknown }).name
+        : null,
+    )
+    .filter((name): name is string => typeof name === "string" && name !== "");
+  const backends = distinct([
+    ...routes.map((item) => item.backend),
+    ...configuredBackends,
+  ]);
   const frontendModeOf = (name: string) =>
     routes.find((item) => item.frontend === name)?.mode ?? "http";
-  const backendModeOf = (name: string) =>
-    routes.find((item) => item.backend === name)?.mode ?? "http";
+  const backendModeOf = (name: string) => {
+    const fromRoutes = routes.find((item) => item.backend === name)?.mode;
+    if (fromRoutes) return fromRoutes;
+    const configured = (configuration?.backends ?? []).find(
+      (item) =>
+        typeof item === "object" &&
+        item !== null &&
+        (item as { name?: unknown }).name === name,
+    ) as { mode?: unknown } | undefined;
+    return configured?.mode === "tcp" ? "tcp" : "http";
+  };
 
   const [frontendPick, setFrontendPick] = useState(
     route ? route.frontend : (frontends[0] ?? NEW),
