@@ -2,6 +2,7 @@ import { useState } from "react";
 import { ApiError } from "../../lib/api";
 import { formatDateTime } from "../../lib/format";
 import {
+  confirmClusterDivergence,
   deleteHaproxyBackend,
   deleteHaproxyBind,
   deleteHaproxyServer,
@@ -266,12 +267,18 @@ export function HaproxyConfigurationPanel({
     setMessage(null);
     setActionError(null);
     try {
-      await deleteHaproxyBind(
-        instanceId,
-        frontend,
-        bindName,
-        csrf,
-        configuration.configurationVersion,
+      await confirmClusterDivergence(
+        window.confirm,
+        t("haproxy.clusterMemberConfirm"),
+        (allowDivergence) =>
+          deleteHaproxyBind(
+            instanceId,
+            frontend,
+            bindName,
+            csrf,
+            configuration.configurationVersion,
+            allowDivergence,
+          ),
       );
       setMessage(t("haproxy.bindDeleted"));
       onApplied();
@@ -298,12 +305,18 @@ export function HaproxyConfigurationPanel({
     setMessage(null);
     setActionError(null);
     try {
-      await deleteHaproxyServer(
-        instanceId,
-        backend,
-        serverName,
-        csrf,
-        configuration.configurationVersion,
+      await confirmClusterDivergence(
+        window.confirm,
+        t("haproxy.clusterMemberConfirm"),
+        (allowDivergence) =>
+          deleteHaproxyServer(
+            instanceId,
+            backend,
+            serverName,
+            csrf,
+            configuration.configurationVersion,
+            allowDivergence,
+          ),
       );
       setMessage(t("haproxy.serverDeleted"));
       onApplied();
@@ -330,11 +343,17 @@ export function HaproxyConfigurationPanel({
     setMessage(null);
     setActionError(null);
     try {
-      await deleteHaproxyBackend(
-        instanceId,
-        backend,
-        csrf,
-        configuration.configurationVersion,
+      await confirmClusterDivergence(
+        window.confirm,
+        t("haproxy.clusterMemberConfirm"),
+        (allowDivergence) =>
+          deleteHaproxyBackend(
+            instanceId,
+            backend,
+            csrf,
+            configuration.configurationVersion,
+            allowDivergence,
+          ),
       );
       setMessage(t("haproxy.backendDeleted"));
       onApplied();

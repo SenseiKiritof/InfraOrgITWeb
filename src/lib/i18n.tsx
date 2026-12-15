@@ -832,6 +832,13 @@ const it = {
   "haproxy.clusterDivergent": "Divergente",
   "haproxy.clusterDivergentHint":
     "L'ultimo apply del cluster è fallito e il rollback non è riuscito. Si chiude con un apply riuscito su tutti i nodi.",
+  "haproxy.clusterMemberConfirm":
+    "L'istanza fa parte di un cluster: la scrittura la rende diversa dagli altri nodi. Confermare e continuare?",
+  "haproxy.clusterConsistencyChecking": "Verifica coerenza…",
+  "haproxy.clusterConsistent": "Configurazione coerente",
+  "haproxy.clusterInconsistent": "Configurazione diversa tra i nodi",
+  "haproxy.clusterConsistencyUnknown": "Coerenza non verificabile",
+  "haproxy.clusterConsistencyUnavailable": "Verifica coerenza non riuscita",
   "haproxy.clusterApply": "Apply al cluster",
   "haproxy.clusterApplyTitle": "Apply al cluster",
   "haproxy.clusterApplyCanary": "Nodo canary",
@@ -2575,6 +2582,13 @@ const en: Record<TranslationKey, string> = {
   "haproxy.clusterDivergent": "Divergent",
   "haproxy.clusterDivergentHint":
     "The last cluster apply failed and the rollback did not succeed. A successful apply on every node clears it.",
+  "haproxy.clusterMemberConfirm":
+    "This instance belongs to a cluster: the write will diverge it from the other nodes. Confirm and continue?",
+  "haproxy.clusterConsistencyChecking": "Checking consistency…",
+  "haproxy.clusterConsistent": "Configuration consistent",
+  "haproxy.clusterInconsistent": "Configuration differs between nodes",
+  "haproxy.clusterConsistencyUnknown": "Consistency unknown",
+  "haproxy.clusterConsistencyUnavailable": "Consistency check failed",
   "haproxy.clusterApply": "Apply to cluster",
   "haproxy.clusterApplyTitle": "Apply to cluster",
   "haproxy.clusterApplyCanary": "Canary node",

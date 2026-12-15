@@ -1,6 +1,7 @@
 import { useState } from "react";
 import {
   applyHaproxyChangePlan,
+  confirmClusterDivergence,
   type HaproxyCertificate,
   type HaproxyChangePreview,
   type HaproxyConfigInput,
@@ -256,25 +257,31 @@ export function HaproxyConfigModal({
     setError(null);
     try {
       if (isEdit && route) {
-        const applied = await updateHaproxyRoute(
-          instance.id,
-          {
-            frontend: route.frontend,
-            bind: route.bind,
-            mode: route.mode,
-            host: route.host,
-            path: route.path,
-            backend: route.backend,
-            isDefault: route.isDefault,
-            rawCondition: route.rawCondition,
-          },
-          {
-            host: isDefault ? "" : host.trim(),
-            path: isDefault ? "/" : path.trim() || "/",
-            backendName: backendPick,
-          },
-          csrf,
-          configurationVersion,
+        const applied = await confirmClusterDivergence(
+          window.confirm,
+          t("haproxy.clusterMemberConfirm"),
+          (allowDivergence) =>
+            updateHaproxyRoute(
+              instance.id,
+              {
+                frontend: route.frontend,
+                bind: route.bind,
+                mode: route.mode,
+                host: route.host,
+                path: route.path,
+                backend: route.backend,
+                isDefault: route.isDefault,
+                rawCondition: route.rawCondition,
+              },
+              {
+                host: isDefault ? "" : host.trim(),
+                path: isDefault ? "/" : path.trim() || "/",
+                backendName: backendPick,
+              },
+              csrf,
+              configurationVersion,
+              allowDivergence,
+            ),
         );
         setResult(applied);
         onApplied();

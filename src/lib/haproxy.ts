@@ -4,6 +4,50 @@ function configHeaders(version: number | null): HeadersInit {
   return version === null ? {} : { "If-Match": String(version) };
 }
 
+const divergenceQuery = (allow: boolean) =>
+  allow ? "?allowClusterDivergence=true" : "";
+
+/**
+ * Runs a structured write. When the instance belongs to a cluster the API
+ * answers 409 cluster_member: the caller confirms the divergence and the write
+ * is retried once with allowClusterDivergence=true.
+ */
+export async function confirmClusterDivergence<T>(
+  confirm: (message: string) => boolean,
+  message: string,
+  write: (allowDivergence: boolean) => Promise<T>,
+): Promise<T> {
+  try {
+    return await write(false);
+  } catch (cause) {
+    if (!(cause instanceof ApiError) || cause.code !== "cluster_member")
+      throw cause;
+    if (!confirm(message)) throw cause;
+    return await write(true);
+  }
+}
+
+export interface HaproxyClusterConsistencyNode {
+  instanceId: number;
+  name: string;
+  configHash: string | null;
+  reason: string | null;
+}
+
+export interface HaproxyClusterConsistency {
+  clusterId: number;
+  consistent: boolean | null;
+  nodes: HaproxyClusterConsistencyNode[];
+}
+
+export function getHaproxyClusterConsistency(
+  clusterId: number,
+): Promise<HaproxyClusterConsistency> {
+  return apiFetch<HaproxyClusterConsistency>(
+    `/api/haproxy/clusters/${clusterId}/consistency`,
+  );
+}
+
 export function isConfigurationDrift(cause: unknown): boolean {
   return cause instanceof ApiError && cause.code === "configuration_drift";
 }
@@ -1006,9 +1050,10 @@ export function updateHaproxyRoute(
   input: HaproxyRouteUpdateInput,
   csrf: string,
   configurationVersion: number | null,
+  allowClusterDivergence = false,
 ): Promise<HaproxyConfigResult> {
   return apiFetch<HaproxyConfigResult>(
-    `/api/haproxy/instances/${instanceId}/routes`,
+    `/api/haproxy/instances/${instanceId}/routes${divergenceQuery(allowClusterDivergence)}`,
     {
       method: "PUT",
       body: JSON.stringify({ key, input }),
@@ -1023,9 +1068,10 @@ export function deleteHaproxyRoute(
   key: HaproxyRouteKey,
   csrf: string,
   configurationVersion: number | null,
+  allowClusterDivergence = false,
 ): Promise<HaproxyConfigResult> {
   return apiFetch<HaproxyConfigResult>(
-    `/api/haproxy/instances/${instanceId}/routes`,
+    `/api/haproxy/instances/${instanceId}/routes${divergenceQuery(allowClusterDivergence)}`,
     {
       method: "DELETE",
       body: JSON.stringify(key),
@@ -1054,9 +1100,10 @@ export function updateHaproxyFrontend(
   input: HaproxyFrontendUpdateInput,
   csrf: string,
   configurationVersion: number | null,
+  allowClusterDivergence = false,
 ): Promise<HaproxyConfigResult> {
   return apiFetch<HaproxyConfigResult>(
-    `/api/haproxy/instances/${instanceId}/frontends/${encodeURIComponent(frontend)}`,
+    `/api/haproxy/instances/${instanceId}/frontends/${encodeURIComponent(frontend)}${divergenceQuery(allowClusterDivergence)}`,
     {
       method: "PUT",
       body: JSON.stringify(input),
@@ -1072,9 +1119,10 @@ export function createHaproxyBind(
   input: HaproxyBindInput,
   csrf: string,
   configurationVersion: number | null,
+  allowClusterDivergence = false,
 ): Promise<HaproxyConfigResult> {
   return apiFetch<HaproxyConfigResult>(
-    `/api/haproxy/instances/${instanceId}/frontends/${encodeURIComponent(frontend)}/binds`,
+    `/api/haproxy/instances/${instanceId}/frontends/${encodeURIComponent(frontend)}/binds${divergenceQuery(allowClusterDivergence)}`,
     {
       method: "POST",
       body: JSON.stringify(input),
@@ -1091,9 +1139,10 @@ export function updateHaproxyBind(
   input: HaproxyBindInput,
   csrf: string,
   configurationVersion: number | null,
+  allowClusterDivergence = false,
 ): Promise<HaproxyConfigResult> {
   return apiFetch<HaproxyConfigResult>(
-    `/api/haproxy/instances/${instanceId}/frontends/${encodeURIComponent(frontend)}/binds/${encodeURIComponent(bindName)}`,
+    `/api/haproxy/instances/${instanceId}/frontends/${encodeURIComponent(frontend)}/binds/${encodeURIComponent(bindName)}${divergenceQuery(allowClusterDivergence)}`,
     {
       method: "PUT",
       body: JSON.stringify(input),
@@ -1109,9 +1158,10 @@ export function deleteHaproxyBind(
   bindName: string,
   csrf: string,
   configurationVersion: number | null,
+  allowClusterDivergence = false,
 ): Promise<HaproxyConfigResult> {
   return apiFetch<HaproxyConfigResult>(
-    `/api/haproxy/instances/${instanceId}/frontends/${encodeURIComponent(frontend)}/binds/${encodeURIComponent(bindName)}`,
+    `/api/haproxy/instances/${instanceId}/frontends/${encodeURIComponent(frontend)}/binds/${encodeURIComponent(bindName)}${divergenceQuery(allowClusterDivergence)}`,
     {
       method: "DELETE",
       headers: configHeaders(configurationVersion),
@@ -1161,9 +1211,10 @@ export function createHaproxyBackend(
   input: HaproxyBackendCreateInput,
   csrf: string,
   configurationVersion: number | null,
+  allowClusterDivergence = false,
 ): Promise<HaproxyConfigResult> {
   return apiFetch<HaproxyConfigResult>(
-    `/api/haproxy/instances/${instanceId}/backends`,
+    `/api/haproxy/instances/${instanceId}/backends${divergenceQuery(allowClusterDivergence)}`,
     {
       method: "POST",
       body: JSON.stringify(input),
@@ -1178,9 +1229,10 @@ export function deleteHaproxyBackend(
   backend: string,
   csrf: string,
   configurationVersion: number | null,
+  allowClusterDivergence = false,
 ): Promise<HaproxyConfigResult> {
   return apiFetch<HaproxyConfigResult>(
-    `/api/haproxy/instances/${instanceId}/backends/${encodeURIComponent(backend)}`,
+    `/api/haproxy/instances/${instanceId}/backends/${encodeURIComponent(backend)}${divergenceQuery(allowClusterDivergence)}`,
     {
       method: "DELETE",
       headers: configHeaders(configurationVersion),
@@ -1195,9 +1247,10 @@ export function updateHaproxyBackend(
   input: HaproxyBackendUpdateInput,
   csrf: string,
   configurationVersion: number | null,
+  allowClusterDivergence = false,
 ): Promise<HaproxyConfigResult> {
   return apiFetch<HaproxyConfigResult>(
-    `/api/haproxy/instances/${instanceId}/backends/${encodeURIComponent(backend)}`,
+    `/api/haproxy/instances/${instanceId}/backends/${encodeURIComponent(backend)}${divergenceQuery(allowClusterDivergence)}`,
     {
       method: "PUT",
       body: JSON.stringify(input),
@@ -1213,9 +1266,10 @@ export function createHaproxyServer(
   input: HaproxyServerInput,
   csrf: string,
   configurationVersion: number | null,
+  allowClusterDivergence = false,
 ): Promise<HaproxyConfigResult> {
   return apiFetch<HaproxyConfigResult>(
-    `/api/haproxy/instances/${instanceId}/backends/${encodeURIComponent(backend)}/servers`,
+    `/api/haproxy/instances/${instanceId}/backends/${encodeURIComponent(backend)}/servers${divergenceQuery(allowClusterDivergence)}`,
     {
       method: "POST",
       body: JSON.stringify(input),
@@ -1232,9 +1286,10 @@ export function updateHaproxyServer(
   input: HaproxyServerInput,
   csrf: string,
   configurationVersion: number | null,
+  allowClusterDivergence = false,
 ): Promise<HaproxyConfigResult> {
   return apiFetch<HaproxyConfigResult>(
-    `/api/haproxy/instances/${instanceId}/backends/${encodeURIComponent(backend)}/servers/${encodeURIComponent(serverName)}`,
+    `/api/haproxy/instances/${instanceId}/backends/${encodeURIComponent(backend)}/servers/${encodeURIComponent(serverName)}${divergenceQuery(allowClusterDivergence)}`,
     {
       method: "PUT",
       body: JSON.stringify(input),
@@ -1250,9 +1305,10 @@ export function deleteHaproxyServer(
   serverName: string,
   csrf: string,
   configurationVersion: number | null,
+  allowClusterDivergence = false,
 ): Promise<HaproxyConfigResult> {
   return apiFetch<HaproxyConfigResult>(
-    `/api/haproxy/instances/${instanceId}/backends/${encodeURIComponent(backend)}/servers/${encodeURIComponent(serverName)}`,
+    `/api/haproxy/instances/${instanceId}/backends/${encodeURIComponent(backend)}/servers/${encodeURIComponent(serverName)}${divergenceQuery(allowClusterDivergence)}`,
     {
       method: "DELETE",
       headers: configHeaders(configurationVersion),
@@ -1267,9 +1323,10 @@ export function updateHaproxyHealthCheck(
   input: HaproxyHealthCheckInput,
   csrf: string,
   configurationVersion: number | null,
+  allowClusterDivergence = false,
 ): Promise<HaproxyConfigResult> {
   return apiFetch<HaproxyConfigResult>(
-    `/api/haproxy/instances/${instanceId}/backends/${encodeURIComponent(backend)}/health-check`,
+    `/api/haproxy/instances/${instanceId}/backends/${encodeURIComponent(backend)}/health-check${divergenceQuery(allowClusterDivergence)}`,
     {
       method: "PUT",
       body: JSON.stringify(input),

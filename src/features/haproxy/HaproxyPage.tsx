@@ -17,6 +17,7 @@ import {
 import { formatDateTime } from "../../lib/format";
 import {
   adoptHaproxyCertificate,
+  confirmClusterDivergence,
   deleteHaproxyCertificate,
   deleteHaproxyRoute,
   getHaproxyCertificates,
@@ -314,20 +315,26 @@ export function HaproxyPage() {
     setMessage(null);
     try {
       const raw = await getHaproxyRaw(selected.id);
-      await deleteHaproxyRoute(
-        selected.id,
-        {
-          frontend: row.frontend,
-          bind: row.bind,
-          mode: row.mode,
-          host: row.host,
-          path: row.path,
-          backend: row.backend,
-          isDefault: row.isDefault,
-          rawCondition: row.rawCondition,
-        },
-        csrf,
-        raw.configurationVersion,
+      await confirmClusterDivergence(
+        window.confirm,
+        t("haproxy.clusterMemberConfirm"),
+        (allowDivergence) =>
+          deleteHaproxyRoute(
+            selected.id,
+            {
+              frontend: row.frontend,
+              bind: row.bind,
+              mode: row.mode,
+              host: row.host,
+              path: row.path,
+              backend: row.backend,
+              isDefault: row.isDefault,
+              rawCondition: row.rawCondition,
+            },
+            csrf,
+            raw.configurationVersion,
+            allowDivergence,
+          ),
       );
       void queryClient.invalidateQueries({ queryKey: ["haproxy"] });
       void refreshHaproxyInstance(selected.id, csrf).catch(() => undefined);
