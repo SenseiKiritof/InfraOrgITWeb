@@ -1,5 +1,6 @@
 import { useState } from "react";
 import {
+  confirmClusterDivergence,
   createHaproxyServer,
   type HaproxyServerInput,
   isConfigurationDrift,
@@ -77,24 +78,31 @@ export function HaproxyServerModal({
         weight: weight.trim() ? Number(weight) : null,
         backup,
       };
-      if (server) {
-        await updateHaproxyServer(
-          instanceId,
-          backend,
-          server.name,
-          input,
-          csrf,
-          configurationVersion,
-        );
-      } else {
-        await createHaproxyServer(
-          instanceId,
-          backend,
-          input,
-          csrf,
-          configurationVersion,
-        );
-      }
+      const write = server
+        ? (allowDivergence: boolean) =>
+            updateHaproxyServer(
+              instanceId,
+              backend,
+              server.name,
+              input,
+              csrf,
+              configurationVersion,
+              allowDivergence,
+            )
+        : (allowDivergence: boolean) =>
+            createHaproxyServer(
+              instanceId,
+              backend,
+              input,
+              csrf,
+              configurationVersion,
+              allowDivergence,
+            );
+      await confirmClusterDivergence(
+        window.confirm,
+        t("haproxy.clusterMemberConfirm"),
+        write,
+      );
       onApplied();
       onClose();
     } catch (cause) {

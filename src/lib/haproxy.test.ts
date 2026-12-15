@@ -4,9 +4,11 @@ import {
   adoptHaproxyCertificate,
   applyHaproxyChangePlan,
   applyHaproxyRaw,
+  confirmClusterDivergence,
   createHaproxyInstance,
   deleteHaproxyInstance,
   deleteHaproxyRoute,
+  getHaproxyClusterConsistency,
   getHaproxyDiscovery,
   getHaproxyGlobalServers,
   getHaproxyOverview,
@@ -473,5 +475,75 @@ describe("HAProxy certificate adoption", () => {
       "/api/haproxy/instances/7/certificates/app%20cert.pem/adopt",
     );
     expect(init.method).toBe("POST");
+  });
+});
+
+describe("confirmClusterDivergence", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("retries once with allowClusterDivergence when the caller confirms", async () => {
+    const seen: boolean[] = [];
+    const write = vi.fn(async (allow: boolean) => {
+      seen.push(allow);
+      if (!allow) throw new ApiError(409, "cluster_member", "cluster member");
+      return "saved";
+    });
+
+    const result = await confirmClusterDivergence(
+      () => true,
+      "confirm?",
+      write,
+    );
+
+    expect(result).toBe("saved");
+    expect(seen).toEqual([false, true]);
+  });
+
+  it("rethrows when the caller declines", async () => {
+    const write = vi.fn(async (_allow: boolean) => {
+      throw new ApiError(409, "cluster_member", "cluster member");
+    });
+
+    await expect(
+      confirmClusterDivergence(() => false, "confirm?", write),
+    ).rejects.toMatchObject({ code: "cluster_member" });
+    expect(write).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not retry other errors", async () => {
+    const write = vi.fn(async (_allow: boolean) => {
+      throw new ApiError(409, "configuration_drift", "drift");
+    });
+
+    await expect(
+      confirmClusterDivergence(() => true, "confirm?", write),
+    ).rejects.toMatchObject({ code: "configuration_drift" });
+    expect(write).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("getHaproxyClusterConsistency", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("reads the consistency endpoint of a cluster", async () => {
+    const fetchMock = vi.fn(
+      async (_input: RequestInfo | URL) =>
+        new Response(
+          JSON.stringify({ clusterId: 7, consistent: false, nodes: [] }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        ),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    const result = await getHaproxyClusterConsistency(7);
+
+    expect(result.consistent).toBe(false);
+    expect(String(fetchMock.mock.calls[0][0])).toBe(
+      "/api/haproxy/clusters/7/consistency",
+    );
   });
 });

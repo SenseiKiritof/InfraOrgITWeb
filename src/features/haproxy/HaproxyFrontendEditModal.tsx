@@ -1,5 +1,8 @@
 import { useState } from "react";
-import { updateHaproxyFrontend } from "../../lib/haproxy";
+import {
+  confirmClusterDivergence,
+  updateHaproxyFrontend,
+} from "../../lib/haproxy";
 import { useI18n } from "../../lib/i18n";
 
 export function HaproxyFrontendEditModal({
@@ -33,12 +36,18 @@ export function HaproxyFrontendEditModal({
     setBusy(true);
     setError(null);
     try {
-      await updateHaproxyFrontend(
-        instanceId,
-        frontend,
-        { mode: frontendMode, defaultBackend: backend || null },
-        csrf,
-        configurationVersion,
+      await confirmClusterDivergence(
+        window.confirm,
+        t("haproxy.clusterMemberConfirm"),
+        (allowDivergence) =>
+          updateHaproxyFrontend(
+            instanceId,
+            frontend,
+            { mode: frontendMode, defaultBackend: backend || null },
+            csrf,
+            configurationVersion,
+            allowDivergence,
+          ),
       );
       onApplied();
       onClose();

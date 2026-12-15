@@ -1,5 +1,6 @@
 import { useState } from "react";
 import {
+  confirmClusterDivergence,
   createHaproxyBackend,
   type HaproxyBackendBalance,
   isConfigurationDrift,
@@ -53,26 +54,33 @@ export function HaproxyBackendEditModal({
     setBusy(true);
     setError(null);
     try {
-      if (backend) {
-        await updateHaproxyBackend(
-          instanceId,
-          backend,
-          { mode: backendMode, balance: backendBalance || null },
-          csrf,
-          configurationVersion,
-        );
-      } else {
-        await createHaproxyBackend(
-          instanceId,
-          {
-            name: backendName.trim(),
-            mode: backendMode,
-            balance: backendBalance || null,
-          },
-          csrf,
-          configurationVersion,
-        );
-      }
+      const write = backend
+        ? (allowDivergence: boolean) =>
+            updateHaproxyBackend(
+              instanceId,
+              backend,
+              { mode: backendMode, balance: backendBalance || null },
+              csrf,
+              configurationVersion,
+              allowDivergence,
+            )
+        : (allowDivergence: boolean) =>
+            createHaproxyBackend(
+              instanceId,
+              {
+                name: backendName.trim(),
+                mode: backendMode,
+                balance: backendBalance || null,
+              },
+              csrf,
+              configurationVersion,
+              allowDivergence,
+            );
+      await confirmClusterDivergence(
+        window.confirm,
+        t("haproxy.clusterMemberConfirm"),
+        write,
+      );
       onApplied();
       onClose();
     } catch (cause) {
