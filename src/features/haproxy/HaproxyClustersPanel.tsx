@@ -3,6 +3,7 @@ import { useState } from "react";
 import { useAuth } from "../../app/AuthProvider";
 import {
   deleteHaproxyCluster,
+  getHaproxyClusterConsistency,
   getHaproxyClusters,
   type HaproxyCluster,
   type HaproxyClusterNodeResult,
@@ -149,6 +150,7 @@ export function HaproxyClustersPanel({
                     {nodes.map((node) => node.name).join(", ") ||
                       t("haproxy.clustersNoNodes")}
                   </p>
+                  <ClusterConsistency clusterId={cluster.id} />
                   {canOperate && (
                     <div className="mt-2 flex flex-wrap gap-2">
                       <button
@@ -235,6 +237,55 @@ export function HaproxyClustersPanel({
           />
         )}
       </section>
+    </div>
+  );
+}
+
+function ClusterConsistency({ clusterId }: { clusterId: number }) {
+  const { t } = useI18n();
+  const consistency = useQuery({
+    queryKey: ["haproxy", "clusters", clusterId, "consistency"],
+    queryFn: () => getHaproxyClusterConsistency(clusterId),
+  });
+
+  if (consistency.isPending)
+    return (
+      <p className="mt-1 text-[11px] text-slate-500">
+        {t("haproxy.clusterConsistencyChecking")}
+      </p>
+    );
+  if (consistency.error)
+    return (
+      <p className="mt-1 text-[11px] text-slate-500">
+        {t("haproxy.clusterConsistencyUnavailable")}
+      </p>
+    );
+  const { consistent, nodes } = consistency.data;
+  const label =
+    consistent === true
+      ? t("haproxy.clusterConsistent")
+      : consistent === false
+        ? t("haproxy.clusterInconsistent")
+        : t("haproxy.clusterConsistencyUnknown");
+  const tone =
+    consistent === true
+      ? "bg-emerald-100 text-emerald-950"
+      : consistent === false
+        ? "bg-amber-100 text-amber-950"
+        : "bg-slate-100 text-slate-700";
+  const needsNodes = consistent !== true;
+  return (
+    <div className="mt-1 space-y-0.5 text-[11px]">
+      <span className={`rounded px-1.5 py-0.5 ${tone}`}>{label}</span>
+      {needsNodes && (
+        <ul className="text-slate-500">
+          {nodes.map((node) => (
+            <li key={node.instanceId}>
+              {node.name}: {node.configHash ?? node.reason ?? "—"}
+            </li>
+          ))}
+        </ul>
+      )}
     </div>
   );
 }

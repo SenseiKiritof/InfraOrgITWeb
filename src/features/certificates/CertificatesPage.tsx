@@ -39,6 +39,7 @@ import {
   getCertificateOverview,
   listCertificates,
   refreshCertificates,
+  updateCertificateMetadata,
   validateAcmeOrder,
 } from "../../lib/certificates";
 import { formatDateTime } from "../../lib/format";
@@ -151,6 +152,8 @@ export function CertificatesPage() {
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("");
   const [sourceFilter, setSourceFilter] = useState("");
+  const [matchFilter, setMatchFilter] = useState("");
+  const [refreshPolling, setRefreshPolling] = useState(false);
   const [managedSearch, setManagedSearch] = useState("");
   const [managedStatus, setManagedStatus] = useState("");
   const [managedSource, setManagedSource] = useState("");
@@ -169,12 +172,12 @@ export function CertificatesPage() {
   const overview = useQuery({
     queryKey: ["certificates", "overview"],
     queryFn: getCertificateOverview,
-    refetchInterval: 30_000,
+    refetchInterval: refreshPolling ? 2_000 : 30_000,
   });
   const catalog = useQuery({
     queryKey: ["certificates", "catalog"],
     queryFn: listCertificates,
-    refetchInterval: 30_000,
+    refetchInterval: refreshPolling ? 2_000 : 30_000,
   });
 
   const data = overview.data;
@@ -188,7 +191,8 @@ export function CertificatesPage() {
     return (
       matchesText &&
       (statusFilter === "" || target.checkStatus === statusFilter) &&
-      (sourceFilter === "" || target.source === sourceFilter)
+      (sourceFilter === "" || target.source === sourceFilter) &&
+      (matchFilter === "" || target.matchStatus === matchFilter)
     );
   });
   const managedTerm = managedSearch.trim().toLowerCase();
@@ -228,7 +232,20 @@ export function CertificatesPage() {
     run(async () => {
       await refreshCertificates(csrf);
       setMessage(t("certificates.refreshStarted"));
+      setRefreshPolling(true);
+      window.setTimeout(() => setRefreshPolling(false), 20_000);
+      await queryClient.invalidateQueries({ queryKey: ["certificates"] });
     });
+
+  const toggleStatus = (status: string) => {
+    setStatusFilter((current) => (current === status ? "" : status));
+    setMatchFilter("");
+  };
+
+  const toggleMatch = (match: string) => {
+    setMatchFilter((current) => (current === match ? "" : match));
+    setStatusFilter("");
+  };
 
   const adopt = (target: CertificateTarget) => setAdoptTarget(target);
 
@@ -367,30 +384,47 @@ export function CertificatesPage() {
             <Kpi
               label={t("certificates.kpi.targets")}
               value={String(data.totals.targets)}
+              active={statusFilter === "" && matchFilter === ""}
+              onClick={() => {
+                setStatusFilter("");
+                setMatchFilter("");
+              }}
             />
             <Kpi
               label={t("certificates.kpi.ok")}
               value={String(data.totals.ok)}
+              active={statusFilter === "Ok"}
+              onClick={() => toggleStatus("Ok")}
             />
             <Kpi
               label={t("certificates.kpi.expiring")}
               value={String(data.totals.expiring)}
+              active={statusFilter === "Expiring"}
+              onClick={() => toggleStatus("Expiring")}
             />
             <Kpi
               label={t("certificates.kpi.expired")}
               value={String(data.totals.expired)}
+              active={statusFilter === "Expired"}
+              onClick={() => toggleStatus("Expired")}
             />
             <Kpi
               label={t("certificates.kpi.unreachable")}
               value={String(data.totals.unreachable)}
+              active={statusFilter === "Unreachable"}
+              onClick={() => toggleStatus("Unreachable")}
             />
             <Kpi
               label={t("certificates.kpi.unmanaged")}
               value={String(data.totals.unmanaged)}
+              active={matchFilter === "Unmanaged"}
+              onClick={() => toggleMatch("Unmanaged")}
             />
             <Kpi
               label={t("certificates.kpi.mismatch")}
               value={String(data.totals.mismatch)}
+              active={matchFilter === "Mismatch"}
+              onClick={() => toggleMatch("Mismatch")}
             />
           </div>
 
@@ -602,6 +636,19 @@ export function CertificatesPage() {
                     </option>
                   ))}
                 </select>
+                <select
+                  value={matchFilter}
+                  onChange={(event) => setMatchFilter(event.target.value)}
+                  aria-label={t("certificates.filterMatch")}
+                  className="rounded border border-slate-300 px-2 py-1 text-sm"
+                >
+                  <option value="">{t("certificates.filterAll")}</option>
+                  {Object.keys(matchLabels).map((match) => (
+                    <option key={match} value={match}>
+                      {t(matchLabels[match])}
+                    </option>
+                  ))}
+                </select>
               </div>
 
               <div className="overflow-x-auto">
@@ -758,6 +805,7 @@ export function CertificatesPage() {
           csrf={csrf}
           canDownloadKey={isAdmin}
           canDelete={isAdmin}
+          canEdit={isAdmin}
           canManageDeployments={isAdmin}
           busy={busy}
           onClose={() => setDetailId(null)}
@@ -834,12 +882,37 @@ export function CertificatesPage() {
   );
 }
 
-function Kpi({ label, value }: { label: string; value: string }) {
-  return (
-    <div className="rounded-md border border-slate-200 bg-slate-50 p-3">
+function Kpi({
+  label,
+  value,
+  onClick,
+  active = false,
+}: {
+  label: string;
+  value: string;
+  onClick?: () => void;
+  active?: boolean;
+}) {
+  const className = `w-full rounded-md border p-3 text-left ${
+    active ? "border-slate-900 bg-slate-100" : "border-slate-200 bg-slate-50"
+  }`;
+  const content = (
+    <>
       <p className="text-xs text-slate-500">{label}</p>
       <p className="mt-1 text-xl font-semibold tabular-nums">{value}</p>
-    </div>
+    </>
+  );
+  return onClick ? (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-pressed={active}
+      className={className}
+    >
+      {content}
+    </button>
+  ) : (
+    <div className={className}>{content}</div>
   );
 }
 
@@ -903,6 +976,7 @@ function DetailModal({
   csrf,
   canDownloadKey,
   canDelete,
+  canEdit,
   canManageDeployments,
   busy,
   onClose,
@@ -914,6 +988,7 @@ function DetailModal({
   csrf: string;
   canDownloadKey: boolean;
   canDelete: boolean;
+  canEdit: boolean;
   canManageDeployments: boolean;
   busy: boolean;
   onClose: () => void;
@@ -922,6 +997,8 @@ function DetailModal({
   onDownloadKey: (detail: CertificateDetail) => void;
 }) {
   const { t, language } = useI18n();
+  const queryClient = useQueryClient();
+  const [editOpen, setEditOpen] = useState(false);
   const detail = useQuery({
     queryKey: ["certificates", "detail", id],
     queryFn: () => getCertificate(id),
@@ -940,216 +1017,405 @@ function DetailModal({
     );
 
   return (
-    <div className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-900/40 p-4">
-      <section
-        role="dialog"
-        aria-modal="true"
-        aria-label={t("certificates.detailTitle")}
-        className="flex max-h-[calc(100vh-2rem)] w-full max-w-3xl flex-col overflow-hidden rounded-lg bg-white shadow-xl"
-      >
-        <div className="flex shrink-0 items-start justify-between gap-4 border-b border-slate-200 px-5 py-4">
-          <div className="min-w-0">
-            <h2 className="text-sm font-semibold">
-              {t("certificates.detailTitle")}
-            </h2>
-            <p className="mt-1 truncate font-mono text-xs text-slate-500">
-              {certificate?.name ?? "—"}
-            </p>
-          </div>
-          <div className="flex items-center gap-2">
-            {certificate && (
-              <>
-                <button
-                  type="button"
-                  onClick={() => certificate && onDownload(certificate)}
-                  className="rounded-md border border-slate-300 px-3 py-1 text-sm"
-                >
-                  {t("certificates.download")}
-                </button>
-                {certificate.hasStoredKey && canDownloadKey && (
+    <>
+      <div className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-900/40 p-4">
+        <section
+          role="dialog"
+          aria-modal="true"
+          aria-label={t("certificates.detailTitle")}
+          className="flex max-h-[calc(100vh-2rem)] w-full max-w-3xl flex-col overflow-hidden rounded-lg bg-white shadow-xl"
+        >
+          <div className="flex shrink-0 items-start justify-between gap-4 border-b border-slate-200 px-5 py-4">
+            <div className="min-w-0">
+              <h2 className="text-sm font-semibold">
+                {t("certificates.detailTitle")}
+              </h2>
+              <p className="mt-1 truncate font-mono text-xs text-slate-500">
+                {certificate?.name ?? "—"}
+              </p>
+            </div>
+            <div className="flex items-center gap-2">
+              {certificate && (
+                <>
                   <button
                     type="button"
-                    onClick={() => {
-                      if (window.confirm(t("certificates.downloadKeyConfirm")))
-                        onDownloadKey(certificate);
-                    }}
+                    onClick={() => certificate && onDownload(certificate)}
                     className="rounded-md border border-slate-300 px-3 py-1 text-sm"
                   >
-                    {t("certificates.downloadKey")}
+                    {t("certificates.download")}
                   </button>
-                )}
-                {canDelete && (
-                  <button
-                    type="button"
-                    disabled={busy}
-                    onClick={() => onDelete(certificate)}
-                    className="rounded-md border border-red-300 px-3 py-1 text-sm text-red-700 disabled:opacity-40"
-                  >
-                    {t("certificates.delete")}
-                  </button>
-                )}
+                  {certificate.hasStoredKey && canDownloadKey && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (
+                          window.confirm(t("certificates.downloadKeyConfirm"))
+                        )
+                          onDownloadKey(certificate);
+                      }}
+                      className="rounded-md border border-slate-300 px-3 py-1 text-sm"
+                    >
+                      {t("certificates.downloadKey")}
+                    </button>
+                  )}
+                  {canEdit && (
+                    <button
+                      type="button"
+                      onClick={() => setEditOpen(true)}
+                      className="rounded-md border border-slate-300 px-3 py-1 text-sm"
+                    >
+                      {t("common.edit")}
+                    </button>
+                  )}
+                  {canDelete && (
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => onDelete(certificate)}
+                      className="rounded-md border border-red-300 px-3 py-1 text-sm text-red-700 disabled:opacity-40"
+                    >
+                      {t("certificates.delete")}
+                    </button>
+                  )}
+                </>
+              )}
+              <button
+                type="button"
+                onClick={onClose}
+                className="rounded-md border border-slate-300 px-3 py-1 text-sm"
+              >
+                {t("common.close")}
+              </button>
+            </div>
+          </div>
+
+          <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-5 py-4 text-sm">
+            {detail.isLoading && (
+              <p className="text-slate-500">{t("certificates.loading")}</p>
+            )}
+            {detail.error && (
+              <p role="alert" className="text-red-700">
+                {t("certificates.error")}
+              </p>
+            )}
+            {certificate && (
+              <>
+                <MaterialSection certificate={certificate} />
+                <dl className="space-y-1">
+                  {row(t("certificates.name"), certificate.name)}
+                  {row(
+                    t("certificates.table.status"),
+                    certificateStatusLabels[certificate.status]
+                      ? t(certificateStatusLabels[certificate.status])
+                      : certificate.status,
+                  )}
+                  {row(
+                    t("certificates.table.source"),
+                    sourceLabels[certificate.source]
+                      ? t(sourceLabels[certificate.source])
+                      : certificate.source,
+                  )}
+                  {row(t("certificates.subject"), certificate.subject)}
+                  {row(t("certificates.table.issuer"), certificate.issuer)}
+                  {row(t("certificates.serial"), certificate.serialNumber)}
+                  {row(
+                    t("certificates.notBefore"),
+                    certificate.notBefore
+                      ? formatDateTime(certificate.notBefore, language)
+                      : null,
+                  )}
+                  {row(
+                    t("certificates.notAfter"),
+                    certificate.notAfter
+                      ? formatDateTime(certificate.notAfter, language)
+                      : null,
+                  )}
+                  {row(
+                    t("certificates.sans"),
+                    certificate.subjectAlternativeNames,
+                  )}
+                  {row(t("certificates.environment"), certificate.environment)}
+                  {row(t("certificates.owner"), certificate.owner)}
+                  {row(t("certificates.notes"), certificate.notes)}
+                  {row(
+                    t("certificates.renewalDays"),
+                    certificate.autoRenew ? certificate.renewalDays : null,
+                  )}
+                </dl>
+
+                <div>
+                  <h3 className="mb-1 text-xs font-medium text-slate-600">
+                    {t("certificates.versions")}
+                  </h3>
+                  {certificate.versions.length === 0 ? (
+                    <p className="text-xs text-slate-500">
+                      {t("certificates.noVersions")}
+                    </p>
+                  ) : (
+                    <table className="w-full text-left text-xs">
+                      <thead className="border-b border-slate-200 text-slate-500">
+                        <tr>
+                          <th className="px-2 py-1">
+                            {t("certificates.thumbprint")}
+                          </th>
+                          <th className="px-2 py-1">
+                            {t("certificates.notAfter")}
+                          </th>
+                          <th className="px-2 py-1">
+                            {t("certificates.table.source")}
+                          </th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {certificate.versions.map((version) => (
+                          <tr
+                            key={version.id}
+                            className="border-b border-slate-100"
+                          >
+                            <td className="px-2 py-1 font-mono">
+                              {version.thumbprint}
+                            </td>
+                            <td className="px-2 py-1">
+                              {version.notAfter
+                                ? formatDateTime(version.notAfter, language)
+                                : t("certificates.na")}
+                            </td>
+                            <td className="px-2 py-1">
+                              {sourceLabels[version.source]
+                                ? t(sourceLabels[version.source])
+                                : version.source}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  )}
+                </div>
+
+                <div>
+                  <h3 className="mb-1 text-xs font-medium text-slate-600">
+                    {t("certificates.targets")}
+                  </h3>
+                  {certificate.targets.length === 0 ? (
+                    <p className="text-xs text-slate-500">
+                      {t("certificates.noTargets")}
+                    </p>
+                  ) : (
+                    <ul className="space-y-1 text-xs">
+                      {certificate.targets.map((target) => (
+                        <li key={target.id} className="flex items-center gap-2">
+                          <span className="font-mono">
+                            {target.host}:{target.port}
+                          </span>
+                          <Badge
+                            colors={statusColors}
+                            labels={statusLabels}
+                            value={target.checkStatus}
+                            title={target.lastError ?? undefined}
+                          />
+                          <Badge
+                            colors={matchColors}
+                            labels={matchLabels}
+                            value={target.matchStatus}
+                          />
+                          {target.servedCertificateId === certificate.id &&
+                            target.certificateId !== certificate.id && (
+                              <span className="rounded bg-sky-100 px-1.5 py-0.5 text-[10px] text-sky-950">
+                                {t("certificates.observed")}
+                              </span>
+                            )}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+
+                <DeploymentsSection
+                  certificate={certificate}
+                  csrf={csrf}
+                  canManageDeployments={canManageDeployments}
+                />
               </>
             )}
-            <button
-              type="button"
-              onClick={onClose}
-              className="rounded-md border border-slate-300 px-3 py-1 text-sm"
-            >
-              {t("common.close")}
-            </button>
           </div>
-        </div>
+        </section>
+      </div>
+      {editOpen && certificate && (
+        <MetadataModal
+          certificate={certificate}
+          csrf={csrf}
+          onClose={() => setEditOpen(false)}
+          onUpdated={async () => {
+            await queryClient.invalidateQueries({ queryKey: ["certificates"] });
+            setEditOpen(false);
+          }}
+        />
+      )}
+    </>
+  );
+}
 
-        <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-5 py-4 text-sm">
-          {detail.isLoading && (
-            <p className="text-slate-500">{t("certificates.loading")}</p>
+function MetadataModal({
+  certificate,
+  csrf,
+  onClose,
+  onUpdated,
+}: {
+  certificate: CertificateDetail;
+  csrf: string;
+  onClose: () => void;
+  onUpdated: () => Promise<void> | void;
+}) {
+  const { t } = useI18n();
+  const isAcme = certificate.source === "Acme";
+  const [values, setValues] = useState({
+    owner: certificate.owner ?? "",
+    notes: certificate.notes ?? "",
+    autoRenew: certificate.autoRenew,
+    renewalDays: String(certificate.renewalDays),
+  });
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const submit = async (event: FormEvent) => {
+    event.preventDefault();
+    setBusy(true);
+    setError(null);
+    try {
+      const input: CertificateAdoptInput = {
+        owner: values.owner.trim(),
+        notes: values.notes.trim(),
+      };
+      if (isAcme) {
+        input.autoRenew = values.autoRenew;
+        input.renewalDays = Number(values.renewalDays);
+      }
+      await updateCertificateMetadata(certificate.id, input, csrf);
+      await onUpdated();
+    } catch (cause) {
+      setError(
+        cause instanceof Error ? cause.message : t("certificates.error"),
+      );
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const field = "w-full rounded border border-slate-300 px-2 py-1 text-sm";
+
+  return (
+    <div className="fixed inset-0 z-[70] flex items-center justify-center bg-slate-900/40 p-4">
+      <form
+        onSubmit={(event) => void submit(event)}
+        role="dialog"
+        aria-modal="true"
+        aria-label={t("certificates.metadataTitle")}
+        className="flex max-h-[calc(100vh-2rem)] w-full max-w-xl flex-col overflow-hidden rounded-lg bg-white shadow-xl"
+      >
+        <div className="flex shrink-0 items-start justify-between gap-4 border-b border-slate-200 px-5 py-4">
+          <div>
+            <h2 className="text-sm font-semibold">
+              {t("certificates.metadataTitle")}
+            </h2>
+            <p className="mt-1 truncate font-mono text-xs text-slate-500">
+              {certificate.name}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="rounded-md border border-slate-300 px-3 py-1 text-sm"
+          >
+            {t("certificates.cancel")}
+          </button>
+        </div>
+        <div className="min-h-0 flex-1 space-y-2 overflow-y-auto px-5 py-4 text-sm">
+          <label className="block">
+            <span className="text-xs text-slate-500">
+              {t("certificates.owner")}
+            </span>
+            <input
+              value={values.owner}
+              onChange={(event) =>
+                setValues((current) => ({
+                  ...current,
+                  owner: event.target.value,
+                }))
+              }
+              className={field}
+            />
+          </label>
+          <label className="block">
+            <span className="text-xs text-slate-500">
+              {t("certificates.notes")}
+            </span>
+            <textarea
+              value={values.notes}
+              onChange={(event) =>
+                setValues((current) => ({
+                  ...current,
+                  notes: event.target.value,
+                }))
+              }
+              rows={3}
+              className={field}
+            />
+          </label>
+          {isAcme && (
+            <div className="flex flex-wrap items-center gap-4">
+              <label className="flex items-center gap-2 text-sm">
+                <input
+                  type="checkbox"
+                  checked={values.autoRenew}
+                  onChange={(event) =>
+                    setValues((current) => ({
+                      ...current,
+                      autoRenew: event.target.checked,
+                    }))
+                  }
+                />
+                {t("certificates.autoRenew")}
+              </label>
+              <label className="flex items-center gap-2 text-sm">
+                {t("certificates.renewalDays")}
+                <input
+                  type="number"
+                  min={1}
+                  value={values.renewalDays}
+                  onChange={(event) =>
+                    setValues((current) => ({
+                      ...current,
+                      renewalDays: event.target.value,
+                    }))
+                  }
+                  className="w-20 rounded border border-slate-300 px-2 py-1 text-sm"
+                />
+              </label>
+            </div>
           )}
-          {detail.error && (
+          {error && (
             <p role="alert" className="text-red-700">
-              {t("certificates.error")}
+              {error}
             </p>
           )}
-          {certificate && (
-            <>
-              <MaterialSection certificate={certificate} />
-              <dl className="space-y-1">
-                {row(t("certificates.name"), certificate.name)}
-                {row(
-                  t("certificates.table.status"),
-                  certificateStatusLabels[certificate.status]
-                    ? t(certificateStatusLabels[certificate.status])
-                    : certificate.status,
-                )}
-                {row(
-                  t("certificates.table.source"),
-                  sourceLabels[certificate.source]
-                    ? t(sourceLabels[certificate.source])
-                    : certificate.source,
-                )}
-                {row(t("certificates.subject"), certificate.subject)}
-                {row(t("certificates.table.issuer"), certificate.issuer)}
-                {row(t("certificates.serial"), certificate.serialNumber)}
-                {row(
-                  t("certificates.notBefore"),
-                  certificate.notBefore
-                    ? formatDateTime(certificate.notBefore, language)
-                    : null,
-                )}
-                {row(
-                  t("certificates.notAfter"),
-                  certificate.notAfter
-                    ? formatDateTime(certificate.notAfter, language)
-                    : null,
-                )}
-                {row(
-                  t("certificates.sans"),
-                  certificate.subjectAlternativeNames,
-                )}
-                {row(t("certificates.environment"), certificate.environment)}
-                {row(t("certificates.owner"), certificate.owner)}
-                {row(t("certificates.notes"), certificate.notes)}
-                {row(
-                  t("certificates.renewalDays"),
-                  certificate.autoRenew ? certificate.renewalDays : null,
-                )}
-              </dl>
-
-              <div>
-                <h3 className="mb-1 text-xs font-medium text-slate-600">
-                  {t("certificates.versions")}
-                </h3>
-                {certificate.versions.length === 0 ? (
-                  <p className="text-xs text-slate-500">
-                    {t("certificates.noVersions")}
-                  </p>
-                ) : (
-                  <table className="w-full text-left text-xs">
-                    <thead className="border-b border-slate-200 text-slate-500">
-                      <tr>
-                        <th className="px-2 py-1">
-                          {t("certificates.thumbprint")}
-                        </th>
-                        <th className="px-2 py-1">
-                          {t("certificates.notAfter")}
-                        </th>
-                        <th className="px-2 py-1">
-                          {t("certificates.table.source")}
-                        </th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {certificate.versions.map((version) => (
-                        <tr
-                          key={version.id}
-                          className="border-b border-slate-100"
-                        >
-                          <td className="px-2 py-1 font-mono">
-                            {version.thumbprint}
-                          </td>
-                          <td className="px-2 py-1">
-                            {version.notAfter
-                              ? formatDateTime(version.notAfter, language)
-                              : t("certificates.na")}
-                          </td>
-                          <td className="px-2 py-1">
-                            {sourceLabels[version.source]
-                              ? t(sourceLabels[version.source])
-                              : version.source}
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                )}
-              </div>
-
-              <div>
-                <h3 className="mb-1 text-xs font-medium text-slate-600">
-                  {t("certificates.targets")}
-                </h3>
-                {certificate.targets.length === 0 ? (
-                  <p className="text-xs text-slate-500">
-                    {t("certificates.noTargets")}
-                  </p>
-                ) : (
-                  <ul className="space-y-1 text-xs">
-                    {certificate.targets.map((target) => (
-                      <li key={target.id} className="flex items-center gap-2">
-                        <span className="font-mono">
-                          {target.host}:{target.port}
-                        </span>
-                        <Badge
-                          colors={statusColors}
-                          labels={statusLabels}
-                          value={target.checkStatus}
-                          title={target.lastError ?? undefined}
-                        />
-                        <Badge
-                          colors={matchColors}
-                          labels={matchLabels}
-                          value={target.matchStatus}
-                        />
-                        {target.servedCertificateId === certificate.id &&
-                          target.certificateId !== certificate.id && (
-                            <span className="rounded bg-sky-100 px-1.5 py-0.5 text-[10px] text-sky-950">
-                              {t("certificates.observed")}
-                            </span>
-                          )}
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </div>
-
-              <DeploymentsSection
-                certificate={certificate}
-                csrf={csrf}
-                canManageDeployments={canManageDeployments}
-              />
-            </>
-          )}
         </div>
-      </section>
+        <div className="flex shrink-0 items-center justify-end gap-2 border-t border-slate-200 px-5 py-3">
+          <button
+            type="button"
+            onClick={onClose}
+            className="rounded-md border border-slate-300 px-3 py-1.5 text-sm"
+          >
+            {t("certificates.cancel")}
+          </button>
+          <button
+            type="submit"
+            disabled={busy}
+            className="rounded-md border border-transparent bg-slate-900 px-3 py-1.5 text-sm font-medium text-white disabled:opacity-40"
+          >
+            {t("common.save")}
+          </button>
+        </div>
+      </form>
     </div>
   );
 }
@@ -1233,6 +1499,7 @@ function DeploymentsSection({
   });
   const [instanceId, setInstanceId] = useState("");
   const [serverId, setServerId] = useState("");
+  const [serverSearch, setServerSearch] = useState("");
   const [storageName, setStorageName] = useState(certificate.name);
   const [path, setPath] = useState("");
   const [configPath, setConfigPath] = useState("");
@@ -1291,6 +1558,9 @@ function DeploymentsSection({
         : serverId !== "" && path.trim() !== "" && keyPath.trim() !== "");
 
   const previewInput = buildInput();
+  const filteredServers = (servers.data?.items ?? []).filter((server) =>
+    server.name.toLowerCase().includes(serverSearch.trim().toLowerCase()),
+  );
   const selectedInstance = (instances.data ?? []).find(
     (value) => String(value.id) === instanceId,
   );
@@ -1379,6 +1649,7 @@ function DeploymentsSection({
         await deleteCertificateDeployment(certificate.id, deployment.id, csrf);
         await refreshDetail();
       } catch (cause) {
+        await refreshDetail();
         setError(
           cause instanceof Error
             ? cause.message
@@ -1427,21 +1698,29 @@ function DeploymentsSection({
               </select>
             </label>
             {kind === "NginxPath" ? (
-              <label className="block text-xs text-slate-500">
+              <div className="block text-xs text-slate-500">
                 <span>{t("certificates.server")}</span>
+                <input
+                  value={serverSearch}
+                  onChange={(event) => setServerSearch(event.target.value)}
+                  placeholder={t("common.searchEllipsis")}
+                  aria-label={t("common.search")}
+                  className={`${field} mb-1`}
+                />
                 <select
                   value={serverId}
                   onChange={(event) => setServerId(event.target.value)}
+                  aria-label={t("certificates.server")}
                   className={field}
                 >
                   <option value="">{t("certificates.na")}</option>
-                  {(servers.data?.items ?? []).map((server) => (
+                  {filteredServers.map((server) => (
                     <option key={server.id} value={String(server.id)}>
                       {server.name}
                     </option>
                   ))}
                 </select>
-              </label>
+              </div>
             ) : (
               <label className="block text-xs text-slate-500">
                 <span>{t("certificates.haproxyInstance")}</span>
@@ -1666,13 +1945,11 @@ function GenerateModal({
     environment: "",
     owner: "",
     notes: "",
-    autoRenew: false,
-    renewalDays: "",
   });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const update = (key: keyof typeof values, value: string | boolean) =>
+  const update = (key: keyof typeof values, value: string) =>
     setValues((current) => ({ ...current, [key]: value }));
 
   const keySizes =
@@ -1698,8 +1975,7 @@ function GenerateModal({
         environment: values.environment || null,
         owner: values.owner || null,
         notes: values.notes || null,
-        autoRenew: values.autoRenew,
-        renewalDays: values.renewalDays ? Number(values.renewalDays) : null,
+        autoRenew: false,
       };
       const detail = await generateCertificate(input, csrf);
       await onGenerated(detail);
@@ -1879,26 +2155,6 @@ function GenerateModal({
               className={field}
             />
           </label>
-          <div className="flex flex-wrap items-center gap-4">
-            <label className="flex items-center gap-2 text-sm">
-              <input
-                type="checkbox"
-                checked={values.autoRenew}
-                onChange={(event) => update("autoRenew", event.target.checked)}
-              />
-              {t("certificates.autoRenew")}
-            </label>
-            <label className="flex items-center gap-2 text-sm">
-              {t("certificates.renewalDays")}
-              <input
-                type="number"
-                min={1}
-                value={values.renewalDays}
-                onChange={(event) => update("renewalDays", event.target.value)}
-                className="w-20 rounded border border-slate-300 px-2 py-1 text-sm"
-              />
-            </label>
-          </div>
 
           {error && (
             <p role="alert" className="text-red-700">

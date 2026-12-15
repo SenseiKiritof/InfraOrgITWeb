@@ -2,13 +2,16 @@ import { useState } from "react";
 import { ApiError } from "../../lib/api";
 import { formatDateTime } from "../../lib/format";
 import {
+  confirmClusterDivergence,
   deleteHaproxyBackend,
   deleteHaproxyBind,
   deleteHaproxyServer,
+  deleteHaproxyServers,
   type HaproxyCertificate,
   type HaproxyConfiguration,
   type HaproxyHealthCheckInput,
   type HaproxyReload,
+  type HaproxyServerDeleteTarget,
   type HaproxyServerInput,
   isConfigurationDrift,
 } from "../../lib/haproxy";
@@ -46,6 +49,10 @@ interface BindEditorState {
 interface BackendEditorState {
   backend?: string;
   mode?: "http" | "tcp";
+  connectTimeoutMs?: number | null;
+  serverTimeoutMs?: number | null;
+  tunnelTimeoutMs?: number | null;
+  forwardFor?: boolean;
 }
 
 interface ServerEditorState {
@@ -119,6 +126,12 @@ function serverValue(server: Record<string, unknown>): HaproxyServerInput {
     checkEnabled: server.check === "enabled" || server.check === true,
     weight,
     backup: server.backup === true || server.backup === "enabled",
+    ssl: server.ssl === "enabled" || server.ssl === true,
+    verify:
+      server.verify === "none" || server.verify === "required"
+        ? server.verify
+        : "",
+    sni: typeof server.sni === "string" ? server.sni : "",
   };
 }
 
@@ -258,6 +271,65 @@ export function HaproxyConfigurationPanel({
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [selectedServers, setSelectedServers] = useState<string[]>([]);
+
+  const serverKey = (backend: string, server: string) =>
+    `${backend}\u0000${server}`;
+  const selectedTargets = (): HaproxyServerDeleteTarget[] =>
+    selectedServers.map((key) => {
+      const [backend, server] = key.split("\u0000");
+      return { backend, server };
+    });
+  const toggleServer = (key: string, checked: boolean) =>
+    setSelectedServers((current) =>
+      checked ? [...current, key] : current.filter((item) => item !== key),
+    );
+
+  const removeSelectedServers = async () => {
+    const targets = selectedTargets();
+    if (targets.length === 0) return;
+    if (
+      !window.confirm(
+        t("haproxy.serversDeleteConfirm", { count: String(targets.length) }),
+      )
+    )
+      return;
+    setBusy(true);
+    setMessage(null);
+    setActionError(null);
+    try {
+      await confirmClusterDivergence(
+        window.confirm,
+        t("haproxy.clusterMemberConfirm"),
+        (allowDivergence) =>
+          deleteHaproxyServers(
+            instanceId,
+            targets,
+            csrf,
+            configuration.configurationVersion,
+            allowDivergence,
+          ),
+      );
+      setSelectedServers([]);
+      setMessage(
+        t("haproxy.serversDeleted", { count: String(targets.length) }),
+      );
+      onApplied();
+    } catch (cause) {
+      if (isConfigurationDrift(cause)) {
+        setActionError(t("haproxy.configurationDrift"));
+        onApplied();
+      } else {
+        setActionError(
+          cause instanceof Error
+            ? cause.message
+            : t("haproxy.serversDeleteFailed"),
+        );
+      }
+    } finally {
+      setBusy(false);
+    }
+  };
 
   const removeBind = async (frontend: string, bindName: string) => {
     if (!window.confirm(t("haproxy.bindDeleteConfirm", { name: bindName })))
@@ -266,12 +338,18 @@ export function HaproxyConfigurationPanel({
     setMessage(null);
     setActionError(null);
     try {
-      await deleteHaproxyBind(
-        instanceId,
-        frontend,
-        bindName,
-        csrf,
-        configuration.configurationVersion,
+      await confirmClusterDivergence(
+        window.confirm,
+        t("haproxy.clusterMemberConfirm"),
+        (allowDivergence) =>
+          deleteHaproxyBind(
+            instanceId,
+            frontend,
+            bindName,
+            csrf,
+            configuration.configurationVersion,
+            allowDivergence,
+          ),
       );
       setMessage(t("haproxy.bindDeleted"));
       onApplied();
@@ -298,14 +376,23 @@ export function HaproxyConfigurationPanel({
     setMessage(null);
     setActionError(null);
     try {
-      await deleteHaproxyServer(
-        instanceId,
-        backend,
-        serverName,
-        csrf,
-        configuration.configurationVersion,
+      await confirmClusterDivergence(
+        window.confirm,
+        t("haproxy.clusterMemberConfirm"),
+        (allowDivergence) =>
+          deleteHaproxyServer(
+            instanceId,
+            backend,
+            serverName,
+            csrf,
+            configuration.configurationVersion,
+            allowDivergence,
+          ),
       );
       setMessage(t("haproxy.serverDeleted"));
+      setSelectedServers((current) =>
+        current.filter((key) => key !== serverKey(backend, serverName)),
+      );
       onApplied();
     } catch (cause) {
       if (isConfigurationDrift(cause)) {
@@ -330,11 +417,17 @@ export function HaproxyConfigurationPanel({
     setMessage(null);
     setActionError(null);
     try {
-      await deleteHaproxyBackend(
-        instanceId,
-        backend,
-        csrf,
-        configuration.configurationVersion,
+      await confirmClusterDivergence(
+        window.confirm,
+        t("haproxy.clusterMemberConfirm"),
+        (allowDivergence) =>
+          deleteHaproxyBackend(
+            instanceId,
+            backend,
+            csrf,
+            configuration.configurationVersion,
+            allowDivergence,
+          ),
       );
       setMessage(t("haproxy.backendDeleted"));
       onApplied();
@@ -600,14 +693,28 @@ export function HaproxyConfigurationPanel({
             {t("haproxy.backends")}
           </h4>
           {canManage && (
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() => setBackendEditor({})}
-              className="rounded border border-slate-300 px-2 py-0.5 text-[10px] disabled:opacity-40"
-            >
-              {t("haproxy.addBackend")}
-            </button>
+            <span className="flex items-center gap-1">
+              {selectedServers.length > 0 && (
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => void removeSelectedServers()}
+                  className="rounded border border-red-300 px-2 py-0.5 text-[10px] text-red-700 disabled:opacity-40"
+                >
+                  {t("haproxy.deleteSelectedServers", {
+                    count: String(selectedServers.length),
+                  })}
+                </button>
+              )}
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => setBackendEditor({})}
+                className="rounded border border-slate-300 px-2 py-0.5 text-[10px] disabled:opacity-40"
+              >
+                {t("haproxy.addBackend")}
+              </button>
+            </span>
           )}
         </div>
         {configuration.backends.map((item) => {
@@ -649,6 +756,19 @@ export function HaproxyConfigurationPanel({
                         setBackendEditor({
                           backend: backendName,
                           mode: backendMode,
+                          connectTimeoutMs:
+                            typeof backend.connect_timeout === "number"
+                              ? backend.connect_timeout
+                              : null,
+                          serverTimeoutMs:
+                            typeof backend.server_timeout === "number"
+                              ? backend.server_timeout
+                              : null,
+                          tunnelTimeoutMs:
+                            typeof backend.tunnel_timeout === "number"
+                              ? backend.tunnel_timeout
+                              : null,
+                          forwardFor: Boolean(backend.forwardfor),
                         })
                       }
                       className="rounded border border-slate-300 px-2 py-0.5 text-[10px] disabled:opacity-40"
@@ -678,6 +798,36 @@ export function HaproxyConfigurationPanel({
                 <table className="w-full text-left text-xs">
                   <thead className="border-b border-slate-200 text-slate-500">
                     <tr>
+                      {canManage && (
+                        <th className="px-2 py-1">
+                          <input
+                            type="checkbox"
+                            aria-label={t("haproxy.selectAllServers", {
+                              backend: backendName,
+                            })}
+                            checked={
+                              servers.length > 0 &&
+                              servers.every((server) =>
+                                selectedServers.includes(
+                                  serverKey(backendName, text(server.name)),
+                                ),
+                              )
+                            }
+                            onChange={(event) => {
+                              const keys = servers.map((server) =>
+                                serverKey(backendName, text(server.name)),
+                              );
+                              setSelectedServers((current) =>
+                                event.target.checked
+                                  ? [...new Set([...current, ...keys])]
+                                  : current.filter(
+                                      (key) => !keys.includes(key),
+                                    ),
+                              );
+                            }}
+                          />
+                        </th>
+                      )}
                       <th className="px-2 py-1">{t("haproxy.serverName")}</th>
                       <th className="px-2 py-1">{t("haproxy.address")}</th>
                       <th className="px-2 py-1">Port</th>
@@ -695,6 +845,25 @@ export function HaproxyConfigurationPanel({
                         key={text(server.name)}
                         className="border-b border-slate-100"
                       >
+                        {canManage && (
+                          <td className="px-2 py-1">
+                            <input
+                              type="checkbox"
+                              aria-label={t("haproxy.selectServer", {
+                                name: text(server.name),
+                              })}
+                              checked={selectedServers.includes(
+                                serverKey(backendName, text(server.name)),
+                              )}
+                              onChange={(event) =>
+                                toggleServer(
+                                  serverKey(backendName, text(server.name)),
+                                  event.target.checked,
+                                )
+                              }
+                            />
+                          </td>
+                        )}
                         <td className="px-2 py-1 font-mono">
                           {text(server.name)}
                         </td>
@@ -748,7 +917,7 @@ export function HaproxyConfigurationPanel({
                     {servers.length === 0 && (
                       <tr>
                         <td
-                          colSpan={canManage ? 7 : 6}
+                          colSpan={canManage ? 8 : 6}
                           className="px-2 py-3 text-center text-slate-500"
                         >
                           —
@@ -867,6 +1036,10 @@ export function HaproxyConfigurationPanel({
           instanceId={instanceId}
           backend={backendEditor.backend}
           mode={backendEditor.mode}
+          connectTimeoutMs={backendEditor.connectTimeoutMs}
+          serverTimeoutMs={backendEditor.serverTimeoutMs}
+          tunnelTimeoutMs={backendEditor.tunnelTimeoutMs}
+          forwardFor={backendEditor.forwardFor}
           csrf={csrf}
           configurationVersion={configuration.configurationVersion}
           onClose={() => setBackendEditor(null)}

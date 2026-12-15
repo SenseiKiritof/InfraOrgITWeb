@@ -1,5 +1,6 @@
 import { useState } from "react";
 import {
+  confirmClusterDivergence,
   type HaproxyHealthCheckInput,
   isConfigurationDrift,
   updateHaproxyHealthCheck,
@@ -63,12 +64,18 @@ export function HaproxyHealthCheckModal({
               expectedStatus: expectedStatus.trim(),
             }
           : { type, method: null, uri: null, host: null, expectedStatus: null };
-      await updateHaproxyHealthCheck(
-        instanceId,
-        backend,
-        input,
-        csrf,
-        configurationVersion,
+      await confirmClusterDivergence(
+        window.confirm,
+        t("haproxy.clusterMemberConfirm"),
+        (allowDivergence) =>
+          updateHaproxyHealthCheck(
+            instanceId,
+            backend,
+            input,
+            csrf,
+            configurationVersion,
+            allowDivergence,
+          ),
       );
       onApplied();
       onClose();

@@ -1,5 +1,6 @@
 import { useState } from "react";
 import {
+  confirmClusterDivergence,
   createHaproxyBind,
   type HaproxyCertificate,
   updateHaproxyBind,
@@ -70,24 +71,31 @@ export function HaproxyBindModal({
         sslCertificate: ssl ? sslCertificate || null : null,
         alpn: ssl ? alpn || null : null,
       };
-      if (bind) {
-        await updateHaproxyBind(
-          instanceId,
-          frontend,
-          bind.name,
-          input,
-          csrf,
-          configurationVersion,
-        );
-      } else {
-        await createHaproxyBind(
-          instanceId,
-          frontend,
-          input,
-          csrf,
-          configurationVersion,
-        );
-      }
+      const write = bind
+        ? (allowDivergence: boolean) =>
+            updateHaproxyBind(
+              instanceId,
+              frontend,
+              bind.name,
+              input,
+              csrf,
+              configurationVersion,
+              allowDivergence,
+            )
+        : (allowDivergence: boolean) =>
+            createHaproxyBind(
+              instanceId,
+              frontend,
+              input,
+              csrf,
+              configurationVersion,
+              allowDivergence,
+            );
+      await confirmClusterDivergence(
+        window.confirm,
+        t("haproxy.clusterMemberConfirm"),
+        write,
+      );
       onApplied();
       onClose();
     } catch (cause) {

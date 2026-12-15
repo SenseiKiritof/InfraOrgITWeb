@@ -27,6 +27,11 @@ vi.mock("../../lib/haproxy", async (importOriginal) => {
   return {
     ...actual,
     getHaproxyClusters: vi.fn(async () => [cluster()]),
+    getHaproxyClusterConsistency: vi.fn(async () => ({
+      clusterId: 7,
+      consistent: true as boolean | null,
+      nodes: [],
+    })),
     updateHaproxyCluster: vi.fn(async () => cluster()),
     deleteHaproxyCluster: vi.fn(async () => undefined),
     runHaproxyClusterAction: vi.fn(async () => ({
@@ -153,5 +158,57 @@ describe("HaproxyClustersPanel", () => {
     expect(
       (screen.getByDisplayValue("10.0.0.10") as HTMLInputElement).value,
     ).toBe("10.0.0.10");
+  });
+
+  it("shows a consistent configuration badge when the nodes match", async () => {
+    renderPanel();
+
+    expect(
+      await screen.findByText("Configuration consistent"),
+    ).toBeInTheDocument();
+  });
+
+  it("lists the nodes when the configuration differs", async () => {
+    vi.mocked(
+      (await import("../../lib/haproxy")).getHaproxyClusterConsistency,
+    ).mockResolvedValueOnce({
+      clusterId: 7,
+      consistent: false,
+      nodes: [
+        { instanceId: 1, name: "haproxy-1", configHash: "aaa", reason: null },
+        { instanceId: 2, name: "haproxy-2", configHash: "bbb", reason: null },
+      ],
+    });
+    renderPanel();
+
+    expect(
+      await screen.findByText("Configuration differs between nodes"),
+    ).toBeInTheDocument();
+    expect(screen.getByText("haproxy-1: aaa")).toBeInTheDocument();
+    expect(screen.getByText("haproxy-2: bbb")).toBeInTheDocument();
+  });
+
+  it("reports an unavailable node instead of a verdict", async () => {
+    vi.mocked(
+      (await import("../../lib/haproxy")).getHaproxyClusterConsistency,
+    ).mockResolvedValueOnce({
+      clusterId: 7,
+      consistent: null,
+      nodes: [
+        { instanceId: 1, name: "haproxy-1", configHash: "aaa", reason: null },
+        {
+          instanceId: 2,
+          name: "haproxy-2",
+          configHash: null,
+          reason: "Data Plane API non raggiungibile.",
+        },
+      ],
+    });
+    renderPanel();
+
+    expect(await screen.findByText("Consistency unknown")).toBeInTheDocument();
+    expect(
+      screen.getByText("haproxy-2: Data Plane API non raggiungibile."),
+    ).toBeInTheDocument();
   });
 });
