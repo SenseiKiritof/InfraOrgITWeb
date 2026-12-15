@@ -126,6 +126,7 @@ const renderPage = () =>
 describe("CertificatesPage", () => {
   afterEach(() => {
     cleanup();
+    vi.restoreAllMocks();
     vi.unstubAllGlobals();
   });
 
@@ -133,6 +134,7 @@ describe("CertificatesPage", () => {
     vi.stubGlobal(
       "fetch",
       vi.fn(async (input: RequestInfo | URL) => {
+        if (String(input).endsWith("/api/certificates")) return json([]);
         if (String(input).includes("/api/certificates/overview"))
           return json(overview);
         if (String(input).includes("/api/certificates/acme/orders"))
@@ -169,6 +171,7 @@ describe("CertificatesPage", () => {
     vi.stubGlobal(
       "fetch",
       vi.fn(async (input: RequestInfo | URL) => {
+        if (String(input).endsWith("/api/certificates")) return json([]);
         if (String(input).includes("/api/certificates/acme/orders"))
           return json([]);
         return json({
@@ -196,6 +199,7 @@ describe("CertificatesPage", () => {
     vi.stubGlobal(
       "fetch",
       vi.fn(async (input: RequestInfo | URL) => {
+        if (String(input).endsWith("/api/certificates")) return json([]);
         if (String(input).includes("/api/certificates/acme/orders"))
           return json([]);
         return json({ detail: "boom" }, 500);
@@ -211,6 +215,7 @@ describe("CertificatesPage", () => {
     vi.stubGlobal(
       "fetch",
       vi.fn(async (input: RequestInfo | URL) => {
+        if (String(input).endsWith("/api/certificates")) return json([]);
         if (String(input).includes("/api/certificates/overview"))
           return json(overview);
         if (String(input).includes("/api/certificates/acme/orders"))
@@ -236,6 +241,7 @@ describe("CertificatesPage", () => {
     vi.stubGlobal(
       "fetch",
       vi.fn(async (input: RequestInfo | URL) => {
+        if (String(input).endsWith("/api/certificates")) return json([]);
         if (String(input).includes("/api/certificates/overview"))
           return json(overview);
         if (String(input).includes("/api/certificates/acme/orders"))
@@ -302,12 +308,17 @@ describe("CertificatesPage", () => {
   ) =>
     vi.stubGlobal(
       "fetch",
-      vi.fn(async (input: RequestInfo | URL) => {
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
         const url = String(input);
+        if (url.endsWith("/api/certificates")) return json([]);
         if (url.endsWith("/api/certificates/overview")) return json(overview);
         if (url.includes("/api/certificates/acme/orders")) return json([]);
-        if (url.endsWith("/api/certificates/1"))
+        if (url.endsWith("/api/certificates/1")) {
+          if (init?.method === "DELETE") {
+            return new Response(null, { status: 204 });
+          }
           return json(detailFixture(hasStoredKey));
+        }
         if (url.endsWith("/api/haproxy/instances"))
           return json(haproxyInstances);
         if (url.includes("/api/servers"))
@@ -471,5 +482,106 @@ describe("CertificatesPage", () => {
     expect(
       screen.getByText("nginx -t && systemctl reload nginx"),
     ).toBeInTheDocument();
+  });
+
+  it("lists managed certificates and deletes one from the catalog", async () => {
+    const summary = {
+      id: 20,
+      name: "orphan.example",
+      source: "Generated",
+      status: "Valid",
+      subject: "CN=orphan.example",
+      issuer: "Internal CA",
+      notBefore: "2026-01-01T00:00:00Z",
+      notAfter: "2027-01-01T00:00:00Z",
+      subjectAlternativeNames: "orphan.example",
+      hasPrivateKey: true,
+      owner: "team",
+      autoRenew: false,
+      renewalDays: 30,
+      environment: "prod",
+      targetCount: 0,
+      updatedAt: "2026-01-01T00:00:00Z",
+    };
+    let deleted = false;
+    vi.spyOn(window, "confirm").mockReturnValue(true);
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input);
+        const method = init?.method ?? "GET";
+        if (url === "/api/certificates/20" && method === "DELETE") {
+          deleted = true;
+          return new Response(null, { status: 204 });
+        }
+        if (url === "/api/certificates") {
+          return json(deleted ? [] : [summary]);
+        }
+        if (url.endsWith("/api/certificates/overview")) return json(overview);
+        if (url.includes("/api/certificates/acme/orders")) return json([]);
+        throw new Error(`unexpected fetch ${url}`);
+      }),
+    );
+
+    renderPage();
+
+    expect(await screen.findByText("orphan.example")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Delete" }));
+
+    expect(
+      await screen.findByText('Certificate "orphan.example" deleted.'),
+    ).toBeInTheDocument();
+    expect(screen.queryByText("orphan.example")).toBeNull();
+  });
+
+  it("deletes the certificate from the detail modal", async () => {
+    vi.spyOn(window, "confirm").mockReturnValue(true);
+    stubDetail(false);
+    renderPage();
+    await openDetails();
+
+    fireEvent.click(screen.getByRole("button", { name: "Delete" }));
+
+    expect(
+      await screen.findByText('Certificate "web.example" deleted.'),
+    ).toBeInTheDocument();
+  });
+
+  it("collects owner and notes when adopting a target", async () => {
+    let adoptedBody: unknown = null;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input);
+        if (url.endsWith("/api/certificates")) return json([]);
+        if (url.endsWith("/api/certificates/overview")) return json(overview);
+        if (url.includes("/api/certificates/acme/orders")) return json([]);
+        if (url.endsWith("/api/certificates/targets/2/adopt")) {
+          adoptedBody = JSON.parse(String(init?.body ?? "{}"));
+          return json(overview.targets[1]);
+        }
+        throw new Error(`unexpected fetch ${url}`);
+      }),
+    );
+
+    renderPage();
+
+    fireEvent.click(await screen.findByRole("button", { name: "Adopt" }));
+    const dialog = screen.getByRole("form", { name: "Adopt certificate" });
+    fireEvent.change(within(dialog).getByLabelText("Owner"), {
+      target: { value: "Team DB" },
+    });
+    fireEvent.change(within(dialog).getByLabelText("Notes"), {
+      target: { value: "Adopted from probe" },
+    });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Adopt" }));
+
+    expect(
+      await screen.findByText("Certificate adopted for db.example."),
+    ).toBeInTheDocument();
+    expect(adoptedBody).toEqual({
+      owner: "Team DB",
+      notes: "Adopted from probe",
+    });
   });
 });

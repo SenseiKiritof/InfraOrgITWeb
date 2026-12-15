@@ -19,6 +19,7 @@ import {
   type AcmeOrder,
   type AcmeOrderInput,
   adoptCertificate,
+  type CertificateAdoptInput,
   type CertificateDeployment,
   type CertificateDeploymentInput,
   type CertificateDetail,
@@ -27,6 +28,7 @@ import {
   cancelAcmeOrder,
   createAcmeOrder,
   createCertificateDeployment,
+  deleteCertificate,
   deleteCertificateDeployment,
   deployCertificate,
   downloadCertificatePem,
@@ -35,6 +37,7 @@ import {
   getAcmeOrders,
   getCertificate,
   getCertificateOverview,
+  listCertificates,
   refreshCertificates,
   validateAcmeOrder,
 } from "../../lib/certificates";
@@ -59,6 +62,7 @@ const statusLabels: Record<string, TranslationKey> = {
 
 const statusColors: Record<string, string> = {
   Ok: "bg-emerald-100 text-emerald-950",
+  Valid: "bg-emerald-100 text-emerald-950",
   Expiring: "bg-amber-100 text-amber-950",
   Expired: "bg-red-100 text-red-950",
   Untrusted: "bg-red-100 text-red-950",
@@ -147,7 +151,13 @@ export function CertificatesPage() {
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("");
   const [sourceFilter, setSourceFilter] = useState("");
+  const [managedSearch, setManagedSearch] = useState("");
+  const [managedStatus, setManagedStatus] = useState("");
+  const [managedSource, setManagedSource] = useState("");
   const [detailId, setDetailId] = useState<number | null>(null);
+  const [adoptTarget, setAdoptTarget] = useState<CertificateTarget | null>(
+    null,
+  );
   const [importOpen, setImportOpen] = useState(false);
   const [generateOpen, setGenerateOpen] = useState(false);
   const [acmeOpen, setAcmeOpen] = useState(false);
@@ -159,6 +169,11 @@ export function CertificatesPage() {
   const overview = useQuery({
     queryKey: ["certificates", "overview"],
     queryFn: getCertificateOverview,
+    refetchInterval: 30_000,
+  });
+  const catalog = useQuery({
+    queryKey: ["certificates", "catalog"],
+    queryFn: listCertificates,
     refetchInterval: 30_000,
   });
 
@@ -174,6 +189,23 @@ export function CertificatesPage() {
       matchesText &&
       (statusFilter === "" || target.checkStatus === statusFilter) &&
       (sourceFilter === "" || target.source === sourceFilter)
+    );
+  });
+  const managedTerm = managedSearch.trim().toLowerCase();
+  const managedRows = (catalog.data ?? []).filter((certificate) => {
+    const matchesText =
+      managedTerm.length === 0 ||
+      [
+        certificate.name,
+        certificate.subject,
+        certificate.issuer,
+        certificate.subjectAlternativeNames,
+        certificate.owner ?? "",
+      ].some((value) => value.toLowerCase().includes(managedTerm));
+    return (
+      matchesText &&
+      (managedStatus === "" || certificate.status === managedStatus) &&
+      (managedSource === "" || certificate.source === managedSource)
     );
   });
 
@@ -198,13 +230,25 @@ export function CertificatesPage() {
       setMessage(t("certificates.refreshStarted"));
     });
 
-  const adopt = (target: CertificateTarget) => {
-    if (!window.confirm(t("certificates.adoptConfirm", { host: target.host })))
-      return;
+  const adopt = (target: CertificateTarget) => setAdoptTarget(target);
+
+  const submitAdopt = async (
+    target: CertificateTarget,
+    input: CertificateAdoptInput,
+  ) => {
+    await adoptCertificate(target.id, input, csrf);
+    await queryClient.invalidateQueries({ queryKey: ["certificates"] });
+    setAdoptTarget(null);
+    setMessage(t("certificates.adoptSuccess", { host: target.host }));
+  };
+
+  const removeCertificate = (id: number, name: string) => {
+    if (!window.confirm(t("certificates.deleteConfirm", { name }))) return;
     void run(async () => {
-      await adoptCertificate(target.id, {}, csrf);
+      await deleteCertificate(id, csrf);
+      if (detailId === id) setDetailId(null);
       await queryClient.invalidateQueries({ queryKey: ["certificates"] });
-      setMessage(t("certificates.adoptSuccess", { host: target.host }));
+      setMessage(t("certificates.deleteSuccess", { name }));
     });
   };
 
@@ -357,8 +401,161 @@ export function CertificatesPage() {
               csrf={csrf}
               canManage={isAdmin}
               containerRef={acmeSectionRef}
+              onOpenCertificate={setDetailId}
             />
           )}
+
+          <div className="space-y-2 rounded-lg border border-slate-200 bg-white p-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="text-sm font-semibold">
+                {t("certificates.managed.title")}
+              </h2>
+              <div className="flex flex-wrap items-center gap-2">
+                <input
+                  value={managedSearch}
+                  onChange={(event) => setManagedSearch(event.target.value)}
+                  placeholder={t("certificates.managed.search")}
+                  aria-label={t("certificates.managed.search")}
+                  className="min-w-48 flex-1 rounded border border-slate-300 px-2 py-1 text-sm"
+                />
+                <select
+                  value={managedStatus}
+                  onChange={(event) => setManagedStatus(event.target.value)}
+                  aria-label={t("certificates.managed.filterStatus")}
+                  className="rounded border border-slate-300 px-2 py-1 text-sm"
+                >
+                  <option value="">{t("certificates.filterAll")}</option>
+                  {Object.keys(certificateStatusLabels).map((status) => (
+                    <option key={status} value={status}>
+                      {t(certificateStatusLabels[status])}
+                    </option>
+                  ))}
+                </select>
+                <select
+                  value={managedSource}
+                  onChange={(event) => setManagedSource(event.target.value)}
+                  aria-label={t("certificates.managed.filterSource")}
+                  className="rounded border border-slate-300 px-2 py-1 text-sm"
+                >
+                  <option value="">{t("certificates.filterAll")}</option>
+                  {["Acme", "Generated", "Imported", "Discovered"].map(
+                    (source) => (
+                      <option key={source} value={source}>
+                        {t(sourceLabels[source])}
+                      </option>
+                    ),
+                  )}
+                </select>
+              </div>
+            </div>
+            {catalog.isLoading && (
+              <p className="text-xs text-slate-500">
+                {t("certificates.loading")}
+              </p>
+            )}
+            {catalog.error && (
+              <p role="alert" className="text-xs text-red-700">
+                {t("certificates.error")}
+              </p>
+            )}
+            {catalog.data && managedRows.length === 0 ? (
+              <p className="text-xs text-slate-500">
+                {t("certificates.managed.empty")}
+              </p>
+            ) : (
+              catalog.data && (
+                <div className="overflow-x-auto">
+                  <table className="min-w-full text-left text-xs">
+                    <thead className="border-b border-slate-200 text-slate-500">
+                      <tr>
+                        <th className="px-2 py-1">{t("certificates.name")}</th>
+                        <th className="px-2 py-1">
+                          {t("certificates.table.status")}
+                        </th>
+                        <th className="px-2 py-1">
+                          {t("certificates.table.source")}
+                        </th>
+                        <th className="px-2 py-1">
+                          {t("certificates.table.expires")}
+                        </th>
+                        <th className="px-2 py-1">{t("certificates.owner")}</th>
+                        <th className="px-2 py-1">
+                          {t("certificates.managed.hosts")}
+                        </th>
+                        <th className="px-2 py-1">
+                          {t("certificates.table.actions")}
+                        </th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {managedRows.map((certificate) => (
+                        <tr
+                          key={certificate.id}
+                          className="border-b border-slate-100"
+                        >
+                          <td className="px-2 py-1 font-mono">
+                            {certificate.name}
+                          </td>
+                          <td className="px-2 py-1">
+                            <Badge
+                              colors={statusColors}
+                              labels={certificateStatusLabels}
+                              value={certificate.status}
+                              title={certificate.issuer}
+                            />
+                          </td>
+                          <td className="px-2 py-1">
+                            {sourceLabels[certificate.source]
+                              ? t(sourceLabels[certificate.source])
+                              : certificate.source}
+                          </td>
+                          <td className="px-2 py-1">
+                            {certificate.notAfter
+                              ? new Date(
+                                  certificate.notAfter,
+                                ).toLocaleDateString(localeFor(language))
+                              : t("certificates.na")}
+                          </td>
+                          <td className="px-2 py-1">
+                            {certificate.owner ?? t("certificates.na")}
+                          </td>
+                          <td className="px-2 py-1 tabular-nums">
+                            {certificate.targetCount}
+                          </td>
+                          <td className="px-2 py-1">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <button
+                                type="button"
+                                onClick={() => setDetailId(certificate.id)}
+                                className="underline"
+                              >
+                                {t("certificates.details")}
+                              </button>
+                              {isAdmin && (
+                                <button
+                                  type="button"
+                                  disabled={busy}
+                                  onClick={() =>
+                                    removeCertificate(
+                                      certificate.id,
+                                      certificate.name,
+                                    )
+                                  }
+                                  className="underline disabled:opacity-40"
+                                >
+                                  {t("certificates.delete")}
+                                </button>
+                              )}
+                            </div>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )
+            )}
+          </div>
 
           {data.targets.length === 0 ? (
             <div className="rounded-lg border border-slate-200 bg-white p-6 text-sm text-slate-600">
@@ -560,8 +757,11 @@ export function CertificatesPage() {
           id={detailId}
           csrf={csrf}
           canDownloadKey={isAdmin}
+          canDelete={isAdmin}
           canManageDeployments={isAdmin}
+          busy={busy}
           onClose={() => setDetailId(null)}
+          onDelete={(detail) => removeCertificate(detail.id, detail.name)}
           onDownload={(detail) =>
             void run(() => downloadCertificatePem(detail.id, detail.name))
           }
@@ -574,6 +774,14 @@ export function CertificatesPage() {
               }
             })
           }
+        />
+      )}
+
+      {adoptTarget && (
+        <AdoptModal
+          target={adoptTarget}
+          onClose={() => setAdoptTarget(null)}
+          onSubmit={(input) => submitAdopt(adoptTarget, input)}
         />
       )}
 
@@ -694,16 +902,22 @@ function DetailModal({
   id,
   csrf,
   canDownloadKey,
+  canDelete,
   canManageDeployments,
+  busy,
   onClose,
+  onDelete,
   onDownload,
   onDownloadKey,
 }: {
   id: number;
   csrf: string;
   canDownloadKey: boolean;
+  canDelete: boolean;
   canManageDeployments: boolean;
+  busy: boolean;
   onClose: () => void;
+  onDelete: (detail: CertificateDetail) => void;
   onDownload: (detail: CertificateDetail) => void;
   onDownloadKey: (detail: CertificateDetail) => void;
 }) {
@@ -762,6 +976,16 @@ function DetailModal({
                     className="rounded-md border border-slate-300 px-3 py-1 text-sm"
                   >
                     {t("certificates.downloadKey")}
+                  </button>
+                )}
+                {canDelete && (
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => onDelete(certificate)}
+                    className="rounded-md border border-red-300 px-3 py-1 text-sm text-red-700 disabled:opacity-40"
+                  >
+                    {t("certificates.delete")}
                   </button>
                 )}
               </>
@@ -1110,8 +1334,13 @@ function DeploymentsSection({
         await deployCertificate(certificate.id, deployment.id, csrf);
         await refreshDetail();
         setMessage(t("certificates.deploySuccess"));
-      } catch {
-        setError(t("certificates.deployError"));
+      } catch (cause) {
+        await refreshDetail();
+        setError(
+          cause instanceof Error
+            ? cause.message
+            : t("certificates.deployError"),
+        );
       } finally {
         setBusy(false);
       }
@@ -1127,8 +1356,13 @@ function DeploymentsSection({
         await deployCertificate(certificate.id, deployment.id, csrf);
         await refreshDetail();
         setMessage(t("certificates.deploySuccess"));
-      } catch {
-        setError(t("certificates.deployError"));
+      } catch (cause) {
+        await refreshDetail();
+        setError(
+          cause instanceof Error
+            ? cause.message
+            : t("certificates.deployError"),
+        );
       } finally {
         setBusy(false);
       }
@@ -1144,8 +1378,12 @@ function DeploymentsSection({
       try {
         await deleteCertificateDeployment(certificate.id, deployment.id, csrf);
         await refreshDetail();
-      } catch {
-        setError(t("certificates.deployError"));
+      } catch (cause) {
+        setError(
+          cause instanceof Error
+            ? cause.message
+            : t("certificates.deployError"),
+        );
       } finally {
         setBusy(false);
       }
@@ -1690,14 +1928,128 @@ function GenerateModal({
   );
 }
 
+function AdoptModal({
+  target,
+  onClose,
+  onSubmit,
+}: {
+  target: CertificateTarget;
+  onClose: () => void;
+  onSubmit: (input: CertificateAdoptInput) => Promise<void>;
+}) {
+  const { t } = useI18n();
+  const [values, setValues] = useState({ owner: "", notes: "" });
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const update = (key: keyof typeof values, value: string) =>
+    setValues((current) => ({ ...current, [key]: value }));
+
+  const submit = async (event: FormEvent) => {
+    event.preventDefault();
+    setBusy(true);
+    setError(null);
+    try {
+      await onSubmit({
+        owner: values.owner.trim() || null,
+        notes: values.notes.trim() || null,
+      });
+    } catch (cause) {
+      setError(
+        cause instanceof Error ? cause.message : t("certificates.error"),
+      );
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const field = "w-full rounded border border-slate-300 px-2 py-1 text-sm";
+
+  return (
+    <div className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-900/40 p-4">
+      <form
+        onSubmit={(event) => void submit(event)}
+        aria-label={t("certificates.adoptTitle")}
+        className="flex max-h-[calc(100vh-2rem)] w-full max-w-xl flex-col overflow-hidden rounded-lg bg-white shadow-xl"
+      >
+        <div className="flex shrink-0 items-start justify-between gap-4 border-b border-slate-200 px-5 py-4">
+          <div>
+            <h2 className="text-sm font-semibold">
+              {t("certificates.adoptTitle")}
+            </h2>
+            <p className="mt-1 text-xs text-slate-500">
+              {t("certificates.adoptHint", { host: target.host })}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="rounded-md border border-slate-300 px-3 py-1 text-sm"
+          >
+            {t("certificates.cancel")}
+          </button>
+        </div>
+
+        <div className="min-h-0 flex-1 space-y-2 overflow-y-auto px-5 py-4 text-sm">
+          <label className="block">
+            <span className="text-xs text-slate-500">
+              {t("certificates.owner")}
+            </span>
+            <input
+              value={values.owner}
+              onChange={(event) => update("owner", event.target.value)}
+              className={field}
+            />
+          </label>
+          <label className="block">
+            <span className="text-xs text-slate-500">
+              {t("certificates.notes")}
+            </span>
+            <textarea
+              value={values.notes}
+              onChange={(event) => update("notes", event.target.value)}
+              rows={3}
+              className={field}
+            />
+          </label>
+          {error && (
+            <p role="alert" className="text-red-700">
+              {error}
+            </p>
+          )}
+        </div>
+
+        <div className="flex shrink-0 items-center justify-end gap-2 border-t border-slate-200 px-5 py-3">
+          <button
+            type="button"
+            onClick={onClose}
+            className="rounded-md border border-slate-300 px-3 py-1.5 text-sm"
+          >
+            {t("certificates.cancel")}
+          </button>
+          <button
+            type="submit"
+            disabled={busy}
+            className="rounded-md border border-transparent bg-slate-900 px-3 py-1.5 text-sm font-medium text-white disabled:opacity-40"
+          >
+            {t("certificates.adoptSubmit")}
+          </button>
+        </div>
+      </form>
+    </div>
+  );
+}
+
 function AcmeOrdersSection({
   csrf,
   canManage,
   containerRef,
+  onOpenCertificate,
 }: {
   csrf: string;
   canManage: boolean;
   containerRef: RefObject<HTMLDivElement | null>;
+  onOpenCertificate: (id: number) => void;
 }) {
   const { t, language } = useI18n();
   const queryClient = useQueryClient();
@@ -1758,7 +2110,7 @@ function AcmeOrdersSection({
           queryKey: ["certificates", "acme-orders"],
         });
       } catch {
-        setError(t("certificates.acmeValidateError"));
+        setError(t("certificates.acmeCancelError"));
       } finally {
         setBusy(null);
       }
@@ -1839,6 +2191,17 @@ function AcmeOrdersSection({
                   className="underline disabled:opacity-40"
                 >
                   {t("certificates.acmeCancel")}
+                </button>
+              )}
+              {order.certificateId !== null && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    onOpenCertificate(order.certificateId as number)
+                  }
+                  className="underline"
+                >
+                  {t("certificates.acmeOpenCertificate")}
                 </button>
               )}
             </div>
