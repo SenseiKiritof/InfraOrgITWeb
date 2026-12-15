@@ -46,6 +46,25 @@ export interface CertificateOverview {
   targets: CertificateTarget[];
 }
 
+export interface CertificateSummary {
+  id: number;
+  name: string;
+  source: string;
+  status: string;
+  subject: string;
+  issuer: string;
+  notBefore: string | null;
+  notAfter: string | null;
+  subjectAlternativeNames: string;
+  hasPrivateKey: boolean;
+  owner: string | null;
+  autoRenew: boolean;
+  renewalDays: number;
+  environment: string | null;
+  targetCount: number;
+  updatedAt: string;
+}
+
 export interface CertificateVersion {
   id: number;
   thumbprint: string;
@@ -198,8 +217,23 @@ export function getCertificateOverview(): Promise<CertificateOverview> {
   return apiFetch<CertificateOverview>("/api/certificates/overview");
 }
 
+export function listCertificates(): Promise<CertificateSummary[]> {
+  return apiFetch<CertificateSummary[]>("/api/certificates");
+}
+
 export function getCertificate(id: number): Promise<CertificateDetail> {
   return apiFetch<CertificateDetail>(`/api/certificates/${id}`);
+}
+
+export function deleteCertificate(
+  id: number,
+  csrfToken: string,
+): Promise<void> {
+  return apiFetch<void>(
+    `/api/certificates/${id}`,
+    { method: "DELETE" },
+    csrfToken,
+  );
 }
 
 export function refreshCertificates(
