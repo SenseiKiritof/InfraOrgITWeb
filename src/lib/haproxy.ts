@@ -1317,6 +1317,29 @@ export function deleteHaproxyServer(
   );
 }
 
+export interface HaproxyServerDeleteTarget {
+  backend: string;
+  server: string;
+}
+
+export function deleteHaproxyServers(
+  instanceId: number,
+  targets: HaproxyServerDeleteTarget[],
+  csrf: string,
+  configurationVersion: number | null,
+  allowClusterDivergence = false,
+): Promise<HaproxyConfigResult> {
+  return apiFetch<HaproxyConfigResult>(
+    `/api/haproxy/instances/${instanceId}/servers/delete${divergenceQuery(allowClusterDivergence)}`,
+    {
+      method: "POST",
+      body: JSON.stringify(targets),
+      headers: configHeaders(configurationVersion),
+    },
+    csrf,
+  );
+}
+
 export function updateHaproxyHealthCheck(
   instanceId: number,
   backend: string,

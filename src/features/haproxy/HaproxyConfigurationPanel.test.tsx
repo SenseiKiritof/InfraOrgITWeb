@@ -195,6 +195,39 @@ describe("HaproxyConfigurationPanel", () => {
     expect(screen.getByText("Backend eliminato.")).toBeTruthy();
   });
 
+  it("deletes the selected servers in one request", async () => {
+    const confirm = confirmSpy();
+    const onApplied = vi.fn();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(
+        async (_input: RequestInfo | URL, _init?: RequestInit) =>
+          new Response(
+            JSON.stringify({ reloadId: "rl-bulk", status: "succeeded" }),
+            { status: 200, headers: { "Content-Type": "application/json" } },
+          ),
+      ),
+    );
+
+    renderPanel({ canManage: true, onApplied });
+    fireEvent.click(screen.getByLabelText("Seleziona server srv"));
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Elimina selezionati (1)" }),
+    );
+
+    await waitFor(() => expect(onApplied).toHaveBeenCalled());
+    const call = vi.mocked(fetch).mock.calls[0];
+    expect(String(call[0])).toBe("/api/haproxy/instances/1/servers/delete");
+    expect(call[1]?.method).toBe("POST");
+    expect(JSON.parse(String(call[1]?.body))).toEqual([
+      { backend: "be_onestep_portal", server: "srv" },
+    ]);
+    expect(confirm).toHaveBeenCalledWith(
+      expect.stringContaining("Eliminare 1 server selezionati"),
+    );
+    expect(screen.getByText("1 server eliminati.")).toBeTruthy();
+  });
+
   it("opens the create dialog from Nuovo backend", () => {
     renderPanel({ canManage: true });
     fireEvent.click(screen.getByRole("button", { name: "Nuovo backend" }));
