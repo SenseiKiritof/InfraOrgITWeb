@@ -1173,6 +1173,10 @@ export function deleteHaproxyBind(
 export interface HaproxyBackendUpdateInput {
   mode: "http" | "tcp";
   balance?: HaproxyBackendBalance | null;
+  connectTimeoutMs?: number | null;
+  serverTimeoutMs?: number | null;
+  tunnelTimeoutMs?: number | null;
+  forwardFor?: boolean | null;
 }
 
 export type HaproxyBackendBalance =
@@ -1187,6 +1191,10 @@ export interface HaproxyBackendCreateInput {
   name: string;
   mode: "http" | "tcp";
   balance?: HaproxyBackendBalance | null;
+  connectTimeoutMs?: number | null;
+  serverTimeoutMs?: number | null;
+  tunnelTimeoutMs?: number | null;
+  forwardFor?: boolean | null;
 }
 
 export interface HaproxyServerInput {
@@ -1196,6 +1204,9 @@ export interface HaproxyServerInput {
   checkEnabled: boolean;
   weight: number | null;
   backup: boolean;
+  ssl?: boolean;
+  verify?: "none" | "required" | "";
+  sni?: string;
 }
 
 export interface HaproxyHealthCheckInput {

@@ -21,6 +21,10 @@ export function HaproxyBackendEditModal({
   instanceId,
   backend,
   mode,
+  connectTimeoutMs,
+  serverTimeoutMs,
+  tunnelTimeoutMs,
+  forwardFor,
   csrf,
   configurationVersion,
   onClose,
@@ -30,6 +34,10 @@ export function HaproxyBackendEditModal({
   instanceId: number;
   backend?: string;
   mode?: "http" | "tcp";
+  connectTimeoutMs?: number | null;
+  serverTimeoutMs?: number | null;
+  tunnelTimeoutMs?: number | null;
+  forwardFor?: boolean;
   csrf: string;
   configurationVersion: number | null;
   onClose: () => void;
@@ -47,19 +55,53 @@ export function HaproxyBackendEditModal({
   const [backendBalance, setBackendBalance] = useState<
     HaproxyBackendBalance | ""
   >("");
+  const initialConnect = connectTimeoutMs ?? null;
+  const initialServer = serverTimeoutMs ?? null;
+  const initialTunnel = tunnelTimeoutMs ?? null;
+  const [connectTimeout, setConnectTimeout] = useState(
+    initialConnect === null ? "" : String(initialConnect),
+  );
+  const [serverTimeout, setServerTimeout] = useState(
+    initialServer === null ? "" : String(initialServer),
+  );
+  const [tunnelTimeout, setTunnelTimeout] = useState(
+    initialTunnel === null ? "" : String(initialTunnel),
+  );
+  const [forwardForEnabled, setForwardForEnabled] = useState(
+    forwardFor ?? false,
+  );
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  const parseTimeout = (raw: string, initial: number | null): number | null => {
+    const value = raw.trim();
+    if (value === "") return backend && initial !== null ? 0 : null;
+    const parsed = Number(value);
+    if (!Number.isInteger(parsed) || parsed < 0 || parsed > 86_400_000)
+      throw new Error(t("haproxy.timeoutInvalid"));
+    return parsed;
+  };
 
   const submit = async () => {
     setBusy(true);
     setError(null);
     try {
+      const advanced = {
+        connectTimeoutMs: parseTimeout(connectTimeout, initialConnect),
+        serverTimeoutMs: parseTimeout(serverTimeout, initialServer),
+        tunnelTimeoutMs: parseTimeout(tunnelTimeout, initialTunnel),
+        forwardFor: backendMode === "http" ? forwardForEnabled : false,
+      };
       const write = backend
         ? (allowDivergence: boolean) =>
             updateHaproxyBackend(
               instanceId,
               backend,
-              { mode: backendMode, balance: backendBalance || null },
+              {
+                mode: backendMode,
+                balance: backendBalance || null,
+                ...advanced,
+              },
               csrf,
               configurationVersion,
               allowDivergence,
@@ -71,6 +113,7 @@ export function HaproxyBackendEditModal({
                 name: backendName.trim(),
                 mode: backendMode,
                 balance: backendBalance || null,
+                ...advanced,
               },
               csrf,
               configurationVersion,
@@ -179,6 +222,55 @@ export function HaproxyBackendEditModal({
               ))}
             </select>
           </label>
+
+          <details className="rounded border border-slate-200 px-3 py-2">
+            <summary className="cursor-pointer text-xs font-medium text-slate-600">
+              {t("haproxy.advanced")}
+            </summary>
+            <div className="mt-3 space-y-3">
+              <label className="flex flex-col gap-1 text-xs text-slate-500">
+                {t("haproxy.backendConnectTimeout")}
+                <input
+                  type="number"
+                  min={0}
+                  value={connectTimeout}
+                  onChange={(event) => setConnectTimeout(event.target.value)}
+                  className={fieldClass}
+                />
+              </label>
+              <label className="flex flex-col gap-1 text-xs text-slate-500">
+                {t("haproxy.backendServerTimeout")}
+                <input
+                  type="number"
+                  min={0}
+                  value={serverTimeout}
+                  onChange={(event) => setServerTimeout(event.target.value)}
+                  className={fieldClass}
+                />
+              </label>
+              <label className="flex flex-col gap-1 text-xs text-slate-500">
+                {t("haproxy.backendTunnelTimeout")}
+                <input
+                  type="number"
+                  min={0}
+                  value={tunnelTimeout}
+                  onChange={(event) => setTunnelTimeout(event.target.value)}
+                  className={fieldClass}
+                />
+              </label>
+              <label className="flex items-center gap-1 text-xs text-slate-500">
+                <input
+                  type="checkbox"
+                  disabled={backendMode !== "http"}
+                  checked={forwardForEnabled && backendMode === "http"}
+                  onChange={(event) =>
+                    setForwardForEnabled(event.target.checked)
+                  }
+                />
+                {t("haproxy.backendForwardFor")}
+              </label>
+            </div>
+          </details>
 
           {error && (
             <p role="alert" className="text-sm text-red-700">

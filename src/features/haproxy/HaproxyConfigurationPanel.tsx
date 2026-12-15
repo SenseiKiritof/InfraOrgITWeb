@@ -49,6 +49,10 @@ interface BindEditorState {
 interface BackendEditorState {
   backend?: string;
   mode?: "http" | "tcp";
+  connectTimeoutMs?: number | null;
+  serverTimeoutMs?: number | null;
+  tunnelTimeoutMs?: number | null;
+  forwardFor?: boolean;
 }
 
 interface ServerEditorState {
@@ -122,6 +126,12 @@ function serverValue(server: Record<string, unknown>): HaproxyServerInput {
     checkEnabled: server.check === "enabled" || server.check === true,
     weight,
     backup: server.backup === true || server.backup === "enabled",
+    ssl: server.ssl === "enabled" || server.ssl === true,
+    verify:
+      server.verify === "none" || server.verify === "required"
+        ? server.verify
+        : "",
+    sni: typeof server.sni === "string" ? server.sni : "",
   };
 }
 
@@ -746,6 +756,19 @@ export function HaproxyConfigurationPanel({
                         setBackendEditor({
                           backend: backendName,
                           mode: backendMode,
+                          connectTimeoutMs:
+                            typeof backend.connect_timeout === "number"
+                              ? backend.connect_timeout
+                              : null,
+                          serverTimeoutMs:
+                            typeof backend.server_timeout === "number"
+                              ? backend.server_timeout
+                              : null,
+                          tunnelTimeoutMs:
+                            typeof backend.tunnel_timeout === "number"
+                              ? backend.tunnel_timeout
+                              : null,
+                          forwardFor: Boolean(backend.forwardfor),
                         })
                       }
                       className="rounded border border-slate-300 px-2 py-0.5 text-[10px] disabled:opacity-40"
@@ -1013,6 +1036,10 @@ export function HaproxyConfigurationPanel({
           instanceId={instanceId}
           backend={backendEditor.backend}
           mode={backendEditor.mode}
+          connectTimeoutMs={backendEditor.connectTimeoutMs}
+          serverTimeoutMs={backendEditor.serverTimeoutMs}
+          tunnelTimeoutMs={backendEditor.tunnelTimeoutMs}
+          forwardFor={backendEditor.forwardFor}
           csrf={csrf}
           configurationVersion={configuration.configurationVersion}
           onClose={() => setBackendEditor(null)}
