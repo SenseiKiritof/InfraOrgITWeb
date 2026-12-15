@@ -41,6 +41,11 @@ export function HaproxyServerModal({
       : String(server.weight),
   );
   const [backup, setBackup] = useState(server?.backup ?? false);
+  const [ssl, setSsl] = useState(server?.ssl ?? false);
+  const [verify, setVerify] = useState<"none" | "required" | "">(
+    server?.verify ?? "",
+  );
+  const [sni, setSni] = useState(server?.sni ?? "");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -67,6 +72,10 @@ export function HaproxyServerModal({
       setError(t("haproxy.serverWeightInvalid"));
       return;
     }
+    if (ssl && sni.trim() && /\s/.test(sni.trim())) {
+      setError(t("haproxy.serverSniInvalid"));
+      return;
+    }
     setBusy(true);
     setError(null);
     try {
@@ -77,6 +86,9 @@ export function HaproxyServerModal({
         checkEnabled,
         weight: weight.trim() ? Number(weight) : null,
         backup,
+        ssl,
+        verify: ssl ? verify : "",
+        sni: ssl ? sni.trim() : "",
       };
       const write = server
         ? (allowDivergence: boolean) =>
@@ -199,6 +211,48 @@ export function HaproxyServerModal({
             />
             {t("haproxy.serverBackup")}
           </label>
+
+          <details className="rounded border border-slate-200 px-3 py-2">
+            <summary className="cursor-pointer text-xs font-medium text-slate-600">
+              {t("haproxy.advanced")}
+            </summary>
+            <div className="mt-3 space-y-3">
+              <label className="flex items-center gap-1 text-xs text-slate-500">
+                <input
+                  type="checkbox"
+                  checked={ssl}
+                  onChange={(event) => setSsl(event.target.checked)}
+                />
+                {t("haproxy.serverSsl")}
+              </label>
+              <label className="flex flex-col gap-1 text-xs text-slate-500">
+                {t("haproxy.serverVerify")}
+                <select
+                  value={verify}
+                  disabled={!ssl}
+                  onChange={(event) =>
+                    setVerify(event.target.value as "none" | "required" | "")
+                  }
+                  className={fieldClass}
+                >
+                  <option value="">{t("haproxy.serverVerifyDefault")}</option>
+                  <option value="none">{t("haproxy.serverVerifyNone")}</option>
+                  <option value="required">
+                    {t("haproxy.serverVerifyRequired")}
+                  </option>
+                </select>
+              </label>
+              <label className="flex flex-col gap-1 text-xs text-slate-500">
+                {t("haproxy.serverSni")}
+                <input
+                  value={sni}
+                  disabled={!ssl}
+                  onChange={(event) => setSni(event.target.value)}
+                  className={fieldClass}
+                />
+              </label>
+            </div>
+          </details>
 
           {error && (
             <p role="alert" className="text-sm text-red-700">

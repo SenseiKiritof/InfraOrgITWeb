@@ -76,8 +76,61 @@ describe("HaproxyServerModal", () => {
       checkEnabled: true,
       weight: null,
       backup: false,
+      ssl: false,
+      verify: "",
+      sni: "",
     });
     expect(onClose).toHaveBeenCalled();
+  });
+
+  it("sends the advanced TLS fields when SSL is enabled", async () => {
+    renderModal();
+    fireEvent.change(screen.getByLabelText("Server"), {
+      target: { value: "srv_tls" },
+    });
+    fireEvent.change(screen.getByLabelText("Address"), {
+      target: { value: "10.0.0.2" },
+    });
+    fireEvent.change(screen.getByLabelText("Port"), {
+      target: { value: "8443" },
+    });
+    fireEvent.click(screen.getByLabelText("SSL to the server"));
+    fireEvent.change(screen.getByLabelText("TLS certificate verification"), {
+      target: { value: "none" },
+    });
+    fireEvent.change(screen.getByLabelText("SNI"), {
+      target: { value: "str(app.example)" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+
+    await waitFor(() => expect(vi.mocked(fetch)).toHaveBeenCalled());
+    expect(
+      JSON.parse(String(vi.mocked(fetch).mock.calls[0][1]?.body)),
+    ).toMatchObject({
+      ssl: true,
+      verify: "none",
+      sni: "str(app.example)",
+    });
+  });
+
+  it("rejects an SNI with spaces", () => {
+    renderModal();
+    fireEvent.change(screen.getByLabelText("Server"), {
+      target: { value: "srv_tls" },
+    });
+    fireEvent.change(screen.getByLabelText("Address"), {
+      target: { value: "10.0.0.2" },
+    });
+    fireEvent.click(screen.getByLabelText("SSL to the server"));
+    fireEvent.change(screen.getByLabelText("SNI"), {
+      target: { value: "bad sni" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+
+    expect(screen.getByRole("alert").textContent).toContain(
+      "Invalid SNI: no spaces.",
+    );
+    expect(vi.mocked(fetch)).not.toHaveBeenCalled();
   });
 
   it("updates an existing server by its original name", async () => {

@@ -70,6 +70,10 @@ describe("HaproxyBackendEditModal", () => {
       name: "be_new",
       mode: "tcp",
       balance: "leastconn",
+      connectTimeoutMs: null,
+      serverTimeoutMs: null,
+      tunnelTimeoutMs: null,
+      forwardFor: false,
     });
     expect(onClose).toHaveBeenCalled();
   });
@@ -88,6 +92,10 @@ describe("HaproxyBackendEditModal", () => {
         name: "be_new",
         mode: "http",
         balance: null,
+        connectTimeoutMs: null,
+        serverTimeoutMs: null,
+        tunnelTimeoutMs: null,
+        forwardFor: false,
       },
     );
   });
@@ -111,6 +119,10 @@ describe("HaproxyBackendEditModal", () => {
     expect(JSON.parse(String(call[1]?.body))).toEqual({
       mode: "http",
       balance: "source",
+      connectTimeoutMs: null,
+      serverTimeoutMs: null,
+      tunnelTimeoutMs: null,
+      forwardFor: false,
     });
   });
 
@@ -127,8 +139,71 @@ describe("HaproxyBackendEditModal", () => {
       {
         mode: "http",
         balance: null,
+        connectTimeoutMs: null,
+        serverTimeoutMs: null,
+        tunnelTimeoutMs: null,
+        forwardFor: false,
       },
     );
+  });
+
+  it("sends advanced timeouts and forwardfor on an existing backend", async () => {
+    const { onApplied } = renderModal({
+      backend: "be_shop",
+      mode: "http",
+      connectTimeoutMs: 3000,
+      serverTimeoutMs: null,
+      forwardFor: true,
+    });
+
+    fireEvent.change(screen.getByLabelText("Server timeout (ms)"), {
+      target: { value: "5000" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+
+    await waitFor(() => expect(onApplied).toHaveBeenCalled());
+    expect(JSON.parse(String(vi.mocked(fetch).mock.calls[0][1]?.body))).toEqual(
+      {
+        mode: "http",
+        balance: null,
+        connectTimeoutMs: 3000,
+        serverTimeoutMs: 5000,
+        tunnelTimeoutMs: null,
+        forwardFor: true,
+      },
+    );
+  });
+
+  it("clears a timeout by emptying its field", async () => {
+    const { onApplied } = renderModal({
+      backend: "be_shop",
+      mode: "http",
+      connectTimeoutMs: 3000,
+    });
+
+    fireEvent.change(screen.getByLabelText("Connect timeout (ms)"), {
+      target: { value: "" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+
+    await waitFor(() => expect(onApplied).toHaveBeenCalled());
+    expect(
+      JSON.parse(String(vi.mocked(fetch).mock.calls[0][1]?.body)),
+    ).toMatchObject({ connectTimeoutMs: 0 });
+  });
+
+  it("rejects an invalid timeout without calling the API", () => {
+    renderModal({ backend: "be_shop", mode: "http" });
+
+    fireEvent.change(screen.getByLabelText("Tunnel timeout (ms)"), {
+      target: { value: "-5" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+
+    expect(screen.getByRole("alert").textContent).toContain(
+      "Invalid timeout: integer between 0 and 86400000",
+    );
+    expect(vi.mocked(fetch)).not.toHaveBeenCalled();
   });
 
   it("reports a configuration drift and reloads", async () => {
