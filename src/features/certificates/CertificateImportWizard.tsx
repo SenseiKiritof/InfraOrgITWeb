@@ -60,8 +60,6 @@ export function CertificateImportWizard({
     environment: "",
     owner: "",
     notes: "",
-    autoRenew: false,
-    renewalDays: "",
   });
 
   const [kind, setKind] = useState<Kind>("None");
@@ -90,7 +88,7 @@ export function CertificateImportWizard({
     enabled: kind === "NginxPath",
   });
 
-  const update = (key: keyof typeof values, value: string | boolean) =>
+  const update = (key: keyof typeof values, value: string) =>
     setValues((current) => ({ ...current, [key]: value }));
 
   const keyStatus = inspection ? keyStatusOf(inspection) : null;
@@ -211,8 +209,7 @@ export function CertificateImportWizard({
         form.append("environment", values.environment);
         form.append("owner", values.owner);
         form.append("notes", values.notes);
-        form.append("autoRenew", values.autoRenew ? "true" : "false");
-        if (values.renewalDays) form.append("renewalDays", values.renewalDays);
+        form.append("autoRenew", "false");
         detail = await importCertificate(form, csrf);
         setImportedDetail(detail);
         await onChanged();
@@ -499,33 +496,6 @@ export function CertificateImportWizard({
                   className={field}
                 />
               </label>
-              <label className="flex items-center gap-2 text-sm">
-                <input
-                  type="checkbox"
-                  checked={values.autoRenew}
-                  onChange={(event) =>
-                    update("autoRenew", event.target.checked)
-                  }
-                />
-                {t("certificates.autoRenew")}
-              </label>
-              <details className="rounded border border-slate-200 p-2">
-                <summary className="cursor-pointer text-xs font-medium text-slate-600">
-                  {t("certificates.wizard.advanced")}
-                </summary>
-                <label className="mt-2 flex items-center gap-2 text-sm">
-                  {t("certificates.renewalDays")}
-                  <input
-                    type="number"
-                    min={1}
-                    value={values.renewalDays}
-                    onChange={(event) =>
-                      update("renewalDays", event.target.value)
-                    }
-                    className="w-20 rounded border border-slate-300 px-2 py-1 text-sm"
-                  />
-                </label>
-              </details>
             </>
           )}
 
