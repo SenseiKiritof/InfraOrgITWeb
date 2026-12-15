@@ -1,4 +1,4 @@
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { useParams } from "react-router-dom";
 import { useAuth } from "../../app/AuthProvider";
@@ -130,13 +130,6 @@ export function EnvironmentDetailPage() {
     queryFn: () => getRoles(language),
   });
 
-  const groupRoles = useQuery({
-    queryKey: ["provider-environment-group-roles", environmentId],
-    queryFn: () => getEnvironmentGroupRoles(environmentId),
-    enabled: Number.isInteger(environmentId),
-    retry: false,
-  });
-
   const links = useQuery({
     queryKey: ["provider-environments", "environment", environmentId],
     queryFn: () =>
@@ -145,6 +138,30 @@ export function EnvironmentDetailPage() {
       ),
     enabled: Number.isInteger(environmentId),
   });
+
+  // Group roles hang off the environment's provider links, not the
+  // environment id: query each link by its own provider-environment id.
+  const linkItems = links.data?.items ?? [];
+  const roleQueries = useQueries({
+    queries: linkItems.map((link) => ({
+      queryKey: ["provider-environment-group-roles", link.id],
+      queryFn: () => getEnvironmentGroupRoles(link.id),
+    })),
+  });
+  const rolesError =
+    links.error ?? roleQueries.find((query) => query.error)?.error ?? null;
+  const rolesPending =
+    links.isPending || roleQueries.some((query) => query.isPending);
+  const roleRows = rolesError
+    ? []
+    : rolesPending
+      ? undefined
+      : roleQueries.flatMap((query) => query.data?.items ?? []);
+  const providerNames = new Map(
+    linkItems.map((link) => [link.id, link.providerName]),
+  );
+  const defaultProviderEnvironmentId =
+    linkItems.length === 1 ? String(linkItems[0].id) : "";
 
   const [edit, setEdit] = useState({ name: "", description: "" });
   const [message, setMessage] = useState<string | null>(null);
@@ -192,6 +209,9 @@ export function EnvironmentDetailPage() {
     await queryClient.invalidateQueries({
       queryKey: ["provider-environments"],
     });
+    await queryClient.invalidateQueries({
+      queryKey: ["provider-environment-group-roles"],
+    });
   };
 
   const removeLink = async (row: ProviderEnvironment) => {
@@ -199,30 +219,34 @@ export function EnvironmentDetailPage() {
     await queryClient.invalidateQueries({
       queryKey: ["provider-environments"],
     });
+    await queryClient.invalidateQueries({
+      queryKey: ["provider-environment-group-roles"],
+    });
   };
 
   const saveGroupRole = async (
     _row: EnvironmentGroupRole | null,
     values: FormValues,
   ) => {
+    const providerEnvironmentId = Number(values.providerEnvironmentId);
     await saveEntity(
-      `/api/provider-environments/${environmentId}/group-roles`,
+      `/api/provider-environments/${providerEnvironmentId}/group-roles`,
       null,
       { groupId: Number(values.groupId), roleId: Number(values.roleId) },
       csrf,
     );
     await queryClient.invalidateQueries({
-      queryKey: ["provider-environment-group-roles", environmentId],
+      queryKey: ["provider-environment-group-roles", providerEnvironmentId],
     });
   };
 
   const removeGroupRole = async (row: EnvironmentGroupRole) => {
     await deleteEntity(
-      `/api/provider-environments/${environmentId}/group-roles/${row.id}`,
+      `/api/provider-environments/${row.providerEnvironmentId}/group-roles/${row.id}`,
       csrf,
     );
     await queryClient.invalidateQueries({
-      queryKey: ["provider-environment-group-roles", environmentId],
+      queryKey: ["provider-environment-group-roles", row.providerEnvironmentId],
     });
   };
 
@@ -282,10 +306,27 @@ export function EnvironmentDetailPage() {
         onDelete={removeLink}
         createLabel={t("environments.linkProvider")}
       />
+      {rolesError && (
+        <p
+          role="alert"
+          className="rounded-md border border-red-200 bg-red-50 px-4 py-2 text-sm text-red-700"
+        >
+          {rolesError instanceof Error
+            ? rolesError.message
+            : t("common.operationError")}
+        </p>
+      )}
       <EntitySection
         title={t("environments.roles")}
-        rows={groupRoles.data?.items}
+        rows={roleRows}
         columns={[
+          {
+            key: "providerName",
+            label: t("common.provider"),
+            render: (row) =>
+              providerNames.get(row.providerEnvironmentId) ??
+              `#${row.providerEnvironmentId}`,
+          },
           {
             key: "groupName",
             label: t("common.group"),
@@ -298,6 +339,16 @@ export function EnvironmentDetailPage() {
           },
         ]}
         fields={[
+          {
+            name: "providerEnvironmentId",
+            label: t("common.provider"),
+            type: "select",
+            required: true,
+            options: linkItems.map((link) => ({
+              value: String(link.id),
+              label: link.providerName,
+            })),
+          },
           {
             name: "groupId",
             label: t("common.group"),
@@ -323,7 +374,11 @@ export function EnvironmentDetailPage() {
                 })) ?? [],
           },
         ]}
-        empty={{ groupId: "", roleId: "" }}
+        empty={{
+          providerEnvironmentId: defaultProviderEnvironmentId,
+          groupId: "",
+          roleId: "",
+        }}
         toForm={() => ({})}
         canWrite={isAdmin}
         canEditRow={() => false}
