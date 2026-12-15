@@ -4,6 +4,7 @@ import {
   fireEvent,
   render,
   screen,
+  waitFor,
   within,
 } from "@testing-library/react";
 import type { ReactNode } from "react";
@@ -583,5 +584,111 @@ describe("CertificatesPage", () => {
       owner: "Team DB",
       notes: "Adopted from probe",
     });
+  });
+
+  it("edits certificate metadata from the detail modal", async () => {
+    let putMethod = "";
+    let putBody: unknown = null;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input);
+        const method = init?.method ?? "GET";
+        if (url.endsWith("/api/certificates")) return json([]);
+        if (url.endsWith("/api/certificates/overview")) return json(overview);
+        if (url.includes("/api/certificates/acme/orders")) return json([]);
+        if (url.endsWith("/api/certificates/1") && method === "PUT") {
+          putMethod = method;
+          putBody = JSON.parse(String(init?.body ?? "{}"));
+          return json({
+            ...detailFixture(false),
+            owner: "Team TLS",
+            notes: "renewal",
+          });
+        }
+        if (url.endsWith("/api/certificates/1"))
+          return json({
+            ...detailFixture(false),
+            owner: putBody ? "Team TLS" : null,
+            notes: putBody ? "renewal" : null,
+          });
+        if (url.endsWith("/api/haproxy/instances")) return json([]);
+        throw new Error(`unexpected fetch ${url}`);
+      }),
+    );
+
+    renderPage();
+    await openDetails();
+
+    fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+    const dialog = screen.getByRole("dialog", {
+      name: "Certificate metadata",
+    });
+    fireEvent.change(within(dialog).getByLabelText("Owner"), {
+      target: { value: "Team TLS" },
+    });
+    fireEvent.change(within(dialog).getByLabelText("Notes"), {
+      target: { value: "renewal" },
+    });
+    expect(
+      within(dialog).queryByLabelText("Auto renew"),
+    ).not.toBeInTheDocument();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
+
+    await waitFor(() =>
+      expect(
+        screen.queryByRole("dialog", { name: "Certificate metadata" }),
+      ).toBeNull(),
+    );
+    expect(putMethod).toBe("PUT");
+    expect(putBody).toEqual({ owner: "Team TLS", notes: "renewal" });
+  });
+
+  it("shows auto renew fields only for ACME certificates", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url.endsWith("/api/certificates")) return json([]);
+        if (url.endsWith("/api/certificates/overview")) return json(overview);
+        if (url.includes("/api/certificates/acme/orders")) return json([]);
+        if (url.endsWith("/api/certificates/1"))
+          return json({ ...detailFixture(false), source: "Acme" });
+        if (url.endsWith("/api/haproxy/instances")) return json([]);
+        throw new Error(`unexpected fetch ${url}`);
+      }),
+    );
+
+    renderPage();
+    await openDetails();
+
+    fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+    const dialog = screen.getByRole("dialog", {
+      name: "Certificate metadata",
+    });
+    expect(within(dialog).getByLabelText("Auto renew")).toBeInTheDocument();
+    expect(within(dialog).getByLabelText("Renewal days")).toBeInTheDocument();
+  });
+
+  it("filters targets from a KPI card", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        if (String(input).endsWith("/api/certificates")) return json([]);
+        if (String(input).includes("/api/certificates/overview"))
+          return json(overview);
+        if (String(input).includes("/api/certificates/acme/orders"))
+          return json([]);
+        throw new Error(`unexpected fetch ${String(input)}`);
+      }),
+    );
+
+    renderPage();
+    expect(await screen.findByText("web.example")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: /Expiring/ }));
+
+    expect(screen.queryByText("web.example")).toBeNull();
+    expect(screen.getByText("db.example")).toBeInTheDocument();
   });
 });

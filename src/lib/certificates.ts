@@ -236,6 +236,18 @@ export function deleteCertificate(
   );
 }
 
+export function updateCertificateMetadata(
+  id: number,
+  input: CertificateAdoptInput,
+  csrfToken: string,
+): Promise<CertificateDetail> {
+  return apiFetch<CertificateDetail>(
+    `/api/certificates/${id}`,
+    { method: "PUT", body: JSON.stringify(input) },
+    csrfToken,
+  );
+}
+
 export function refreshCertificates(
   csrf: string,
 ): Promise<{ started: boolean }> {
