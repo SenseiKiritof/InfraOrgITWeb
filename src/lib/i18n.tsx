@@ -742,6 +742,7 @@ const it = {
   "haproxy.bulkActionPartial":
     "Azione applicata a {ok} server; {failed} non aggiornati: {servers}.",
   "haproxy.series": "Serie",
+  "haproxy.notInConfiguration": "non più in configurazione",
   "haproxy.host": "Host / percorso",
   "haproxy.frontend": "Frontend",
   "haproxy.bind": "Bind",
@@ -2513,6 +2514,7 @@ const en: Record<TranslationKey, string> = {
   "haproxy.bulkActionPartial":
     "Action applied to {ok} servers; {failed} failed: {servers}.",
   "haproxy.series": "Series",
+  "haproxy.notInConfiguration": "no longer in configuration",
   "haproxy.host": "Host / path",
   "haproxy.frontend": "Frontend",
   "haproxy.bind": "Bind",

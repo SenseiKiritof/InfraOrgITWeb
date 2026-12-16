@@ -17,6 +17,7 @@ import type {
 import {
   getHaproxyDiscovery,
   getHaproxyInstances,
+  getHaproxyMetricsSeries,
   getHaproxyServers,
   setHaproxyMonitoring,
   setHaproxyServerState,
@@ -264,5 +265,63 @@ describe("HaproxyPage discovery panel", () => {
     await waitFor(() =>
       expect(setHaproxyMonitoring).toHaveBeenCalledWith(9, "Enabled", "csrf"),
     );
+  });
+});
+
+describe("HaproxyPage historical series", () => {
+  beforeEach(() => {
+    vi.mocked(getHaproxyInstances).mockResolvedValue([instance]);
+    vi.mocked(getHaproxyServers).mockResolvedValue([]);
+  });
+
+  afterEach(() => {
+    cleanup();
+    vi.clearAllMocks();
+    vi.restoreAllMocks();
+  });
+
+  it("marks backends no longer in configuration", async () => {
+    vi.mocked(getHaproxyMetricsSeries).mockImplementation(
+      async (_id, _minutes, kind, summary) =>
+        kind === "backend" && summary
+          ? [
+              {
+                proxy: "be_old",
+                server: "",
+                points: [],
+                inConfiguration: false,
+              },
+            ]
+          : [],
+    );
+    renderPage();
+
+    expect(await screen.findByText("be_old")).toBeInTheDocument();
+    expect(screen.getByText("non più in configurazione")).toBeInTheDocument();
+    await waitFor(() =>
+      expect(getHaproxyMetricsSeries).toHaveBeenCalledWith(
+        1,
+        129600,
+        "backend",
+        true,
+      ),
+    );
+  });
+
+  it("does not duplicate historical backends still in configuration", async () => {
+    vi.mocked(getHaproxyMetricsSeries).mockResolvedValue([
+      { proxy: "be_old", server: "", points: [], inConfiguration: true },
+    ]);
+    renderPage();
+
+    await waitFor(() =>
+      expect(getHaproxyMetricsSeries).toHaveBeenCalledWith(
+        1,
+        129600,
+        "backend",
+        true,
+      ),
+    );
+    expect(screen.queryByText("be_old")).not.toBeInTheDocument();
   });
 });
