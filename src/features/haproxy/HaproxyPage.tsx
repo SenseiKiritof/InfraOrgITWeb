@@ -452,6 +452,13 @@ export function HaproxyPage() {
     enabled: selected !== undefined && tab === "servers" && showCompare,
     refetchInterval: 30_000,
   });
+  const historicalBackends = useQuery({
+    queryKey: ["haproxy", "historical-backends", selected?.id],
+    queryFn: () =>
+      getHaproxyMetricsSeries(selected?.id ?? 0, 129600, "backend", true),
+    enabled: selected !== undefined,
+    refetchInterval: 60_000,
+  });
   const metricsEmpty = metrics.isSuccess && (metrics.data?.length ?? 0) === 0;
   const aggregateMetricsEmpty =
     aggregateMetrics.isSuccess &&
@@ -905,10 +912,30 @@ export function HaproxyPage() {
           ? `${route.applicationName}${route.hostPort ? ` · :${route.hostPort}` : ""}`
           : (route?.proxyRouteLabel ?? route?.host ?? ""),
         mode: route?.mode ?? "",
+        stale: false,
+      });
+    }
+    for (const series of historicalBackends.data ?? []) {
+      if (series.inConfiguration) continue;
+      const key = `backend|${series.proxy}|`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      const route = byBackend.get(series.proxy);
+      items.push({
+        key,
+        kind: "backend",
+        proxy: series.proxy,
+        server: "",
+        label: series.proxy,
+        project: route?.applicationName
+          ? `${route.applicationName}${route.hostPort ? ` · :${route.hostPort}` : ""}`
+          : (route?.proxyRouteLabel ?? route?.host ?? ""),
+        mode: route?.mode ?? "",
+        stale: true,
       });
     }
     return items;
-  }, [live.data, routes.data]);
+  }, [live.data, routes.data, historicalBackends.data]);
   const chartProjects = useMemo(() => {
     const groups = new Map<string, ChartOption[]>();
     for (const option of chartOptions) {
@@ -928,6 +955,7 @@ export function HaproxyPage() {
         label: key,
         elements,
         mode: elements.some((element) => element.mode === "tcp") ? "tcp" : "",
+        stale: elements.every((element) => element.stale),
       });
     }
     return items.sort((a, b) => a.label.localeCompare(b.label));
@@ -1558,6 +1586,11 @@ export function HaproxyPage() {
                       {project.mode === "tcp" && (
                         <span className="rounded bg-amber-100 px-1 text-[10px] text-amber-800">
                           TCP
+                        </span>
+                      )}
+                      {project.stale && (
+                        <span className="rounded bg-slate-200 px-1 text-[10px] text-slate-700">
+                          {t("haproxy.notInConfiguration")}
                         </span>
                       )}
                       <span className="text-slate-400">
@@ -2939,6 +2972,7 @@ interface ChartOption {
   label: string;
   project: string;
   mode: string;
+  stale: boolean;
 }
 
 interface ChartProjectOption {
@@ -2946,6 +2980,7 @@ interface ChartProjectOption {
   label: string;
   elements: ChartOption[];
   mode: string;
+  stale: boolean;
 }
 
 interface ChartSeries {

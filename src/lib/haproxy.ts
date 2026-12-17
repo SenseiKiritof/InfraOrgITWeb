@@ -337,17 +337,20 @@ export interface HaproxyMetricSeries {
   proxy: string;
   server: string;
   points: HaproxyMetricPoint[];
+  inConfiguration: boolean;
 }
 
 export function getHaproxyMetricsSeries(
   id: number,
   minutes: number,
   kind = "server",
+  summary = false,
 ): Promise<HaproxyMetricSeries[]> {
   const params = new URLSearchParams({
     minutes: String(minutes),
     kind,
   });
+  if (summary) params.set("summary", "true");
   return apiFetch<HaproxyMetricSeries[]>(
     `/api/haproxy/instances/${id}/metrics/series?${params.toString()}`,
   );
