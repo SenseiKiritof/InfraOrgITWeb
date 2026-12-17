@@ -356,6 +356,7 @@ function closeWithPromotion(
   files: FileSession[],
   removedSessions: string[],
   removedFiles: string[],
+  layout: PaneCount,
   active?: PaneOwner,
 ): CompactedPanes {
   const removedConsoleIds = new Set(removedSessions);
@@ -395,17 +396,26 @@ function closeWithPromotion(
       return;
     }
     const at = remainingFiles.findIndex((session) => session.id === owner.id);
-    remainingFiles[at] = { ...remainingFiles[at], pane };
+    remainingFiles[at] = {
+      ...remainingFiles[at],
+      pane,
+      epoch: remainingFiles[at].epoch + 1,
+    };
   });
   const activeStillPresent =
     active != null &&
     (active.kind === "console"
       ? remainingSessions.some((session) => session.id === active.id)
       : remainingFiles.some((session) => session.id === active.id));
+  // Keep the chosen split while minimized sessions can still take a pane.
+  const stillMinimised =
+    remainingSessions.some((session) => session.pane === null) ||
+    remainingFiles.some((session) => session.pane === null);
   return compactPanes(
     remainingSessions,
     remainingFiles,
     activeStillPresent ? active : (promoted[0] ?? null),
+    stillMinimised ? layout : undefined,
   );
 }
 
@@ -809,11 +819,13 @@ export function ConsoleProvider({ children }: { children: ReactNode }) {
   const remove = useCallback((id: string) => {
     const sessionsNow = sessionsRef.current;
     const filesNow = fileSessionsRef.current;
+    if (!sessionsNow.some((session) => session.id === id)) return;
     const compacted = closeWithPromotion(
       sessionsNow,
       filesNow,
       [id],
       [],
+      layoutRef.current,
       paneOwnerAt(sessionsNow, filesNow, activePaneRef.current),
     );
     setSessions(compacted.sessions);
@@ -855,11 +867,13 @@ export function ConsoleProvider({ children }: { children: ReactNode }) {
     const removedFiles = filesNow.filter(
       (session) => session.serverId === serverId,
     );
+    if (removed.length === 0 && removedFiles.length === 0) return;
     const compacted = closeWithPromotion(
       sessionsNow,
       filesNow,
       removed.map((session) => session.id),
       removedFiles.map((session) => session.id),
+      layoutRef.current,
       paneOwnerAt(sessionsNow, filesNow, activePaneRef.current),
     );
     for (const session of removed) {
@@ -889,9 +903,13 @@ export function ConsoleProvider({ children }: { children: ReactNode }) {
         ? undefined
         : current.find((session) => session.serverId === serverId);
       if (existing) {
-        const choice =
+        const existingPane =
           existing.pane !== null && existing.pane < layoutRef.current
-            ? { pane: existing.pane, layout: layoutRef.current }
+            ? existing.pane
+            : null;
+        const choice =
+          existingPane !== null
+            ? { pane: existingPane, layout: layoutRef.current }
             : choosePane(layoutRef.current, used, activePaneRef.current);
         setLayout(choice.layout);
         setFileSessions((previous) =>
@@ -901,7 +919,9 @@ export function ConsoleProvider({ children }: { children: ReactNode }) {
                 ...session,
                 serverName: session.serverName ?? serverName ?? null,
                 pane: choice.pane,
-                epoch: session.epoch + 1,
+                // Riaprire una sessione ridotta rinnova la connessione.
+                epoch:
+                  existingPane !== null ? session.epoch : session.epoch + 1,
               };
             return session.pane === choice.pane
               ? { ...session, pane: null }
@@ -947,9 +967,13 @@ export function ConsoleProvider({ children }: { children: ReactNode }) {
     const current = fileSessionsRef.current;
     const session = current.find((item) => item.id === id);
     if (!session) return;
-    const choice =
+    const currentPane =
       session.pane !== null && session.pane < layoutRef.current
-        ? { pane: session.pane, layout: layoutRef.current }
+        ? session.pane
+        : null;
+    const choice =
+      currentPane !== null
+        ? { pane: currentPane, layout: layoutRef.current }
         : choosePane(
             layoutRef.current,
             usedPanes(sessionsRef.current, current),
@@ -964,7 +988,11 @@ export function ConsoleProvider({ children }: { children: ReactNode }) {
     setFileSessions((previous) =>
       previous.map((item) => {
         if (item.id === id)
-          return { ...item, pane: choice.pane, epoch: item.epoch + 1 };
+          return {
+            ...item,
+            pane: choice.pane,
+            epoch: currentPane !== null ? item.epoch : item.epoch + 1,
+          };
         return item.pane === choice.pane ? { ...item, pane: null } : item;
       }),
     );
@@ -993,11 +1021,13 @@ export function ConsoleProvider({ children }: { children: ReactNode }) {
   const closeFileSession = useCallback((id: string) => {
     const sessionsNow = sessionsRef.current;
     const filesNow = fileSessionsRef.current;
+    if (!filesNow.some((session) => session.id === id)) return;
     const compacted = closeWithPromotion(
       sessionsNow,
       filesNow,
       [],
       [id],
+      layoutRef.current,
       paneOwnerAt(sessionsNow, filesNow, activePaneRef.current),
     );
     setFileSessions(compacted.files);

@@ -316,6 +316,45 @@ describe("ConsoleProvider", () => {
     );
   });
 
+  it("mantiene lo split finché restano console ridotte", () => {
+    renderIt(
+      <ConsoleProvider>
+        <Opener serverId={44} serverName="srv-alpha" />
+        <Opener serverId={45} serverName="srv-beta" />
+        <Opener serverId={46} serverName="srv-gamma" />
+      </ConsoleProvider>,
+    );
+    fireEvent.click(screen.getByText("Apri console srv-alpha"));
+    fireEvent.click(screen.getByText("Apri console srv-beta"));
+    fireEvent.click(screen.getByText("Apri console srv-gamma"));
+    expect(screen.getByLabelText("3 pannelli")).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+
+    const paneOf = (name: string) =>
+      screen
+        .getAllByTestId(/console-pane-/)
+        .find((pane) => pane.textContent?.includes(name)) as HTMLElement;
+    fireEvent.click(within(paneOf("srv-gamma")).getByText("Riduci"));
+    fireEvent.click(within(paneOf("srv-beta")).getByText("Riduci"));
+
+    fireEvent.click(screen.getByLabelText("Chiudi la console di srv-gamma"));
+    expect(screen.getByLabelText("3 pannelli")).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    expect(visiblePanes()).toHaveLength(1);
+    expect(visiblePanes()[0]).toHaveTextContent("srv-alpha");
+
+    fireEvent.click(screen.getByLabelText("Chiudi la console di srv-beta"));
+    expect(screen.getByLabelText("1 pannello")).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    expect(visiblePanes()).toHaveLength(1);
+  });
+
   it("cerca nel launcher per IP, hostname e ambiente", async () => {
     stubFilesFetch();
     renderWithProvider();
@@ -1107,6 +1146,22 @@ describe("ConsoleProvider", () => {
           .some((url) => url.includes("path=%2Fhome%2Falpha%2Fsub")),
       ).toBe(true),
     );
+  });
+
+  it("selezionare una sessione file già visibile non la riconnette", async () => {
+    stubFilesFetch();
+    renderFiles();
+    fireEvent.click(screen.getByText("Apri file 44"));
+    await screen.findByText("sub");
+    const before = fileRequests.length;
+
+    fireEvent.click(fileTabButton("srv-alpha"));
+    expect(visibleFilePanes()).toHaveLength(1);
+    expect(fileRequests.slice(before)).toHaveLength(0);
+
+    fireEvent.click(screen.getByText("Apri file 44"));
+    expect(visibleFilePanes()).toHaveLength(1);
+    expect(fileRequests.slice(before)).toHaveLength(0);
   });
 
   it("chiude e distrugge la sessione file con la ×", async () => {
