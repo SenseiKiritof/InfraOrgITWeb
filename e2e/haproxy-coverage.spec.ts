@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
-import { expect, type Page, test } from "@playwright/test";
-import { login } from "./helpers";
+import { expect, test } from "@playwright/test";
+import { apiFetch, ensureHaproxyTestInstance, login } from "./helpers";
 
 /**
  * HAProxy coverage gaps from the architecture doc: discovery approval, the
@@ -8,60 +8,6 @@ import { login } from "./helpers";
  * runs against the instance that points at tools/haproxy-test; writes are
  * reverted from the pre-test raw configuration.
  */
-async function apiFetch(
-  page: Page,
-  path: string,
-  init: {
-    method?: string;
-    body?: unknown;
-    headers?: Record<string, string>;
-  } = {},
-) {
-  return page.evaluate(
-    async ({ path, init }) => {
-      const session = await fetch("/api/session").then((response) =>
-        response.json(),
-      );
-      const response = await fetch(path, {
-        method: init.method ?? "GET",
-        credentials: "include",
-        headers: {
-          "X-CSRF-Token": session.csrfToken,
-          ...(init.body !== undefined
-            ? { "Content-Type": "application/json" }
-            : {}),
-          ...(init.headers ?? {}),
-        },
-        body: init.body !== undefined ? JSON.stringify(init.body) : undefined,
-      });
-      const text = await response.text();
-      let data: unknown = null;
-      try {
-        data = text ? JSON.parse(text) : null;
-      } catch {
-        data = text;
-      }
-      return { status: response.status, data };
-    },
-    { path, init },
-  );
-}
-
-async function haproxyTestInstance(page: Page) {
-  const response = await apiFetch(page, "/api/haproxy/instances");
-  const data = response.data;
-  const list = (
-    Array.isArray(data) ? data : ((data as { items?: unknown[] })?.items ?? [])
-  ) as Array<{
-    id: number;
-    name: string;
-    serverId: number;
-  }>;
-  const target = list.find((item) => /haproxy-test/i.test(item.name));
-  if (!target)
-    throw new Error("haproxy-test instance missing from the database");
-  return target;
-}
 
 test.describe("haproxy coverage", () => {
   test("a pending discovered instance can be answered from the banner", async ({
@@ -69,7 +15,7 @@ test.describe("haproxy coverage", () => {
   }) => {
     test.setTimeout(120_000);
     await login(page);
-    const instance = await haproxyTestInstance(page);
+    const instance = await ensureHaproxyTestInstance(page);
     const suffix = randomUUID().slice(0, 8);
     const name = `e2e-pending-${suffix}`;
     const created = await apiFetch(page, "/api/haproxy/instances", {
@@ -122,7 +68,7 @@ test.describe("haproxy coverage", () => {
   }) => {
     test.setTimeout(120_000);
     await login(page);
-    const instance = await haproxyTestInstance(page);
+    const instance = await ensureHaproxyTestInstance(page);
     await page.goto(`/servers/${instance.serverId}`);
     await expect(
       page.getByText("Published routes and inventory").first(),
@@ -169,7 +115,7 @@ test.describe("haproxy coverage", () => {
   }) => {
     test.setTimeout(180_000);
     await login(page);
-    const instance = await haproxyTestInstance(page);
+    const instance = await ensureHaproxyTestInstance(page);
     const rawBefore = await apiFetch(
       page,
       `/api/haproxy/instances/${instance.id}/raw`,

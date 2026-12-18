@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { login } from "./helpers";
+import { ensureHaproxyTestInstance, login } from "./helpers";
 
 /**
  * HAProxy e2e. Both scenarios run against the instance that points at
@@ -15,6 +15,7 @@ import { login } from "./helpers";
 test.describe("haproxy", () => {
   test("the HAProxy page loads and shows the instance", async ({ page }) => {
     await login(page);
+    await ensureHaproxyTestInstance(page);
     await page.goto("/haproxy");
 
     await expect(
@@ -41,6 +42,7 @@ test.describe("haproxy", () => {
     page,
   }) => {
     await login(page);
+    await ensureHaproxyTestInstance(page);
     await page.goto("/haproxy");
 
     await page
