@@ -62,7 +62,7 @@ Credentials page) before retrying. Command templates and application actions
 (restart, logs, health check) run from the server page; every session, action
 and test is written to the audit log.
 
-![SSH session with hostname, uptime, disk usage, application log and health endpoint](docs/screenshots/console.gif)
+![SSH session with hostname, uptime, application log and health endpoint](docs/screenshots/console.gif)
 
 ![Two consoles side by side, minimized to the bar and reopened](docs/screenshots/console-split.gif)
 
