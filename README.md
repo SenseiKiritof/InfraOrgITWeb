@@ -135,10 +135,10 @@ upgrade, EOL date and status. Ubuntu, Debian, RHEL/Alma/Rocky/Oracle and SLES
 are recognised; endoflife.date supplies the target version and EOL date, and
 on Ubuntu the local release-upgrader check is used as a fallback when the
 catalog has no target. The server list marks an EOL in orange within 60 days
-and in red after expiry. **Impostazioni → Aggiornamenti sistema operativo**
+and in red after expiry. **Settings → Operating system updates**
 enables the check and the LTS default; each server can inherit, force LTS or
 allow non-LTS (RHEL/Alma/Rocky/Oracle, SLES and Debian are always LTS).
-**Controlla ora** in the server detail starts the same check in the background
+**Check now** in the server detail starts the same check in the background
 and refreshes the result. The check is read-only and never modifies the
 server.
 
