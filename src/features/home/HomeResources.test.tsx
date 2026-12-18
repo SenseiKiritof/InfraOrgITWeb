@@ -441,6 +441,24 @@ describe("HomeResources", () => {
     expect(screen.getByText("No servers match the filters.")).toBeTruthy();
   });
 
+  it("mostra l'asse dei tempi nello storico CPU e RAM", async () => {
+    stubApi(overview);
+    renderResources();
+    const format = new Intl.DateTimeFormat("en-GB", {
+      day: "2-digit",
+      month: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit",
+    });
+    const start = format.format(new Date(series.points[0].bucket));
+    const end = format.format(
+      new Date(series.points[series.points.length - 1].bucket),
+    );
+
+    expect(await screen.findByText(start)).toBeTruthy();
+    expect(screen.getByText(end)).toBeTruthy();
+  });
+
   it("mostra l'errore API", async () => {
     stubApi(null);
     renderResources();
