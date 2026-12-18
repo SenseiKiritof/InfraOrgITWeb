@@ -66,6 +66,19 @@ and test is written to the audit log.
 
 ![Two consoles side by side, minimized to the bar and reopened](docs/screenshots/console-split.gif)
 
+### Monitor host resources
+
+The **Home** page aggregates CPU, RAM, swap and disk for every server with an
+SSH credential. Read-only probes run every minute and refresh automatically;
+KPIs compare used and total resources with the configurable warning and
+critical thresholds, the **Servers to check** panel and per-column filters
+surface overloaded or unreachable hosts, and the **CPU and RAM history** chart
+switches between 1 hour, 24 hours and 7 days with time labels on the axis.
+One-minute samples are kept for 7 days and five-minute samples for 90 days;
+thresholds and retention live in the `Monitoring` configuration section.
+
+![Home Resources section with resource KPIs, CPU and RAM history chart with time axis and per-server table](docs/screenshots/resources.png)
+
 ### Monitor HAProxy
 
 `/haproxy` lists discovered HAProxy installations and keeps monitoring opt-in:
@@ -102,6 +115,16 @@ health check and runtime actions.
 ![Editing the raw HAProxy configuration and previewing the change plan](docs/screenshots/haproxy-change-preview.gif)
 
 ![HAProxy Clusters tab with a consistent active-passive cluster](docs/screenshots/haproxy-clusters.png)
+
+### Manage certificates
+
+`/certificates` keeps the certificate inventory: host TLS probes with opt-in
+SSH fallback track expiry, issuer, SAN, chain and hostname match; certificates
+can be imported, tracked, generated as RSA/ECDSA self-signed and deployed to
+HAProxy storage, HAProxy files or nginx with backup, reload verification and
+rollback. Private keys are encrypted and every export is audited. ACME DNS-01
+orders support manual TXT validation or an optional webhook publisher and
+create renewal orders automatically.
 
 ### Check OS lifecycle
 
