@@ -69,13 +69,14 @@ and test is written to the audit log.
 ### Monitor host resources
 
 The **Home** page aggregates CPU, RAM, swap and disk for every server with an
-SSH credential. Read-only probes run every minute and refresh automatically;
-KPIs compare used and total resources with the configurable warning and
-critical thresholds, the **Servers to check** panel and per-column filters
-surface overloaded or unreachable hosts, and the **CPU and RAM history** chart
-switches between 1 hour, 24 hours and 7 days with time labels on the axis.
-One-minute samples are kept for 7 days and five-minute samples for 90 days;
-thresholds and retention live in the `Monitoring` configuration section.
+SSH credential. Read-only probes run every minute by default and the page
+refreshes automatically; KPIs compare used and total resources with the
+configurable warning and critical thresholds, the **Servers to check** panel
+and per-column filters surface overloaded or unreachable hosts, and the **CPU
+and RAM history** chart switches between 1 hour, 24 hours and 7 days with time
+labels on the axis. One-minute samples are kept for 7 days and five-minute
+samples for 90 days by default; thresholds and retention live in the
+`Monitoring` configuration section.
 
 ![Home Resources section with resource KPIs, CPU and RAM history chart with time axis and per-server table](docs/screenshots/resources.png)
 
@@ -122,22 +123,24 @@ health check and runtime actions.
 SSH fallback track expiry, issuer, SAN, chain and hostname match; certificates
 can be imported, tracked, generated as RSA/ECDSA self-signed and deployed to
 HAProxy storage, HAProxy files or nginx with backup, reload verification and
-rollback. Private keys are encrypted and every export is audited. ACME DNS-01
-orders support manual TXT validation or an optional webhook publisher and
-create renewal orders automatically.
+rollback. Private keys are encrypted and private-key exports are audited. ACME
+DNS-01 orders support manual TXT validation or an optional webhook publisher
+and create renewal orders automatically.
 
 ### Check OS lifecycle
 
 Every hour InfraOrgIT reads the OS release of each server with an SSH
 credential and stores the latest result: current version, available major
 upgrade, EOL date and status. Ubuntu, Debian, RHEL/Alma/Rocky/Oracle and SLES
-are recognised; endoflife.date fills the upgrade and EOL data when the server
-tool is missing. The server list marks an EOL in orange within 60 days and in
-red after expiry. **Impostazioni → Aggiornamenti sistema operativo** enables
-the check and the LTS default; each server can inherit, force LTS or allow
-non-LTS (RHEL, SLES and Debian are always LTS). **Controlla ora** in the server
-detail starts the same check in the background and refreshes the result. The
-check is read-only and never modifies the server.
+are recognised; endoflife.date supplies the target version and EOL date, and
+on Ubuntu the local release-upgrader check is used as a fallback when the
+catalog has no target. The server list marks an EOL in orange within 60 days
+and in red after expiry. **Impostazioni → Aggiornamenti sistema operativo**
+enables the check and the LTS default; each server can inherit, force LTS or
+allow non-LTS (RHEL/Alma/Rocky/Oracle, SLES and Debian are always LTS).
+**Controlla ora** in the server detail starts the same check in the background
+and refreshes the result. The check is read-only and never modifies the
+server.
 
 ### Query databases
 
@@ -145,11 +148,13 @@ Database applications (MySQL/MariaDB, PostgreSQL, MongoDB, Redis, SQL Server,
 Oracle) show **Query DB** on every deployment. The query runs on the server
 through SSH with its local client, without storing database passwords in
 InfraOrgIT: MySQL, PostgreSQL and Oracle execute inside a read-only
-transaction; MongoDB, Redis and SQL Server require a read-only login on the
-server. There is no query allowlist: joins, CTEs, aggregation pipelines and
-read commands are allowed, while transaction control and write/escape
-statements are blocked. The 20-second result is shown in the browser and
-recorded in the execution log.
+transaction, SQL Server inside a transaction that is rolled back, and MongoDB
+and Redis are limited to read operations by the block list; for MongoDB, Redis
+and SQL Server the client login on the server should be read-only. There is
+no query allowlist: joins, CTEs, aggregation pipelines and read commands are
+allowed, while transaction control and write/escape statements are blocked,
+and the 20-second result is shown in the browser and recorded in the execution
+log.
 
 ### Approve AI actions
 
