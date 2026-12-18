@@ -78,14 +78,20 @@ Servers tab) and the applications reached through the route inventory.
 
 ![HAProxy fleet overview with per-instance series, server status distribution and the not-UP list](docs/screenshots/haproxy-overview.png)
 
-Each instance has **Overview**, **Routes**, **Servers**, **Certificates** and
-**Protocol** tabs. Overview normalizes one- and five-minute samples to
-requests/min, adds 4xx and 5xx and a response-time chart, and exposes 4xx/5xx
-percentages, response time and live connection counters. Routes and servers
-support per-column filters, backend grouping, bulk server actions and a compare
-chart for 1/6/24 h or 7 days by requests, 5xx or response time. The Servers tab
-includes the application column from the route inventory, and the certificate
-and protocol tabs show expiry metadata, HTTP/2, HTTP/3 and QUIC counters.
+Each instance has **Overview**, **Routes**, **Servers**, **Certificates**,
+**Protocol**, **Configuration** and **Clusters** tabs. Overview normalizes one-
+and five-minute samples to requests/min, adds 4xx and 5xx and a response-time
+chart, and exposes 4xx/5xx percentages, response time and live connection
+counters. Routes and servers support per-column filters, backend grouping,
+bulk server actions and a compare chart for 1/6/24 h or 7 days by requests, 5xx
+or response time. The Servers tab includes the application column from the
+route inventory, and the certificate and protocol tabs show expiry metadata,
+HTTP/2, HTTP/3 and QUIC counters. **Configuration** edits the raw HAProxy
+configuration through a diff preview and change plans with snapshots and
+rollback, and the **New route / backend** dialog previews its structured
+change plan before applying. **Clusters** groups instances, checks
+configuration consistency and applies changes node by node with a canary
+health check and runtime actions.
 
 ![HAProxy Servers tab with select filters, backend grouping and the application column](docs/screenshots/haproxy-servers.png)
 
@@ -186,9 +192,9 @@ on an empty local SQLite instance and keeps a pre-import backup.
 
 ### Keep an audit trail
 
-`/audit` records MCP tool calls and tunnel events with actor, client, target,
-outcome, error code and correlation id. Administrators can filter by type,
-outcome and server.
+`/audit` records MCP tool calls, tunnel events, desktop checks and credential
+downloads with actor, client, target, outcome, error code and correlation id.
+Administrators can filter by type, outcome and server.
 
 ![Audit log of MCP calls and tunnel events](docs/screenshots/audit.png)
 
