@@ -95,6 +95,14 @@ health check and runtime actions.
 
 ![HAProxy Servers tab with select filters, backend grouping and the application column](docs/screenshots/haproxy-servers.png)
 
+![HAProxy Configuration tab with frontend cards and rules](docs/screenshots/haproxy-configuration.png)
+
+![HAProxy raw configuration change preview with the diff before apply](docs/screenshots/haproxy-change-preview.png)
+
+![Editing the raw HAProxy configuration and previewing the change plan](docs/screenshots/haproxy-change-preview.gif)
+
+![HAProxy Clusters tab with a consistent active-passive cluster](docs/screenshots/haproxy-clusters.png)
+
 ### Check OS lifecycle
 
 Every hour InfraOrgIT reads the OS release of each server with an SSH
