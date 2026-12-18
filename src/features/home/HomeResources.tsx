@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
-import type { TranslationKey } from "../../lib/i18n";
+import type { Language, TranslationKey } from "../../lib/i18n";
 import { localeFor, useI18n } from "../../lib/i18n";
 import type {
   MonitoringIssue,
@@ -579,6 +579,7 @@ export function HomeResources() {
               <HistoryChart
                 points={series.data?.points ?? []}
                 label={t("home.resources.history")}
+                language={language}
                 emptyLabel={t("home.resources.historyEmpty")}
               />
             )}
@@ -889,13 +890,43 @@ function Legend({ color, label }: { color: string; label: string }) {
   );
 }
 
+function buildTimeTicks(
+  points: MonitoringSeriesPoint[],
+  language: Language,
+  count = 5,
+): { index: number; label: string }[] {
+  if (points.length === 0) return [];
+  const format = new Intl.DateTimeFormat(localeFor(language), {
+    day: "2-digit",
+    month: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+  const indices = Array.from({ length: count }, (_, index) =>
+    Math.round((index * (points.length - 1)) / Math.max(1, count - 1)),
+  );
+  const seen = new Set<number>();
+  return indices
+    .filter((index) => {
+      if (seen.has(index)) return false;
+      seen.add(index);
+      return true;
+    })
+    .map((index) => ({
+      index,
+      label: format.format(new Date(points[index].bucket)),
+    }));
+}
+
 function HistoryChart({
   points,
   label,
+  language,
   emptyLabel,
 }: {
   points: MonitoringSeriesPoint[];
   label: string;
+  language: Language;
   emptyLabel: string;
 }) {
   if (points.length === 0)
@@ -917,52 +948,79 @@ function HistoryChart({
       .join(" ");
 
   return (
-    <svg
-      role="img"
-      aria-label={label}
-      viewBox={`0 0 ${width} ${height}`}
-      preserveAspectRatio="none"
-      className="mt-2 h-[180px] w-full"
-    >
-      <line
-        x1="0"
-        y1={height / 2}
-        x2={width}
-        y2={height / 2}
-        className="stroke-slate-200"
-        strokeWidth="1"
-      />
-      <polyline
-        points={line("cpuPercent")}
-        fill="none"
-        className="stroke-sky-500"
-        strokeWidth="2"
-        vectorEffect="non-scaling-stroke"
-      />
-      <polyline
-        points={line("memoryPercent")}
-        fill="none"
-        className="stroke-violet-500"
-        strokeWidth="2"
-        vectorEffect="non-scaling-stroke"
-      />
-      {points.length === 1 && (
-        <>
-          <circle
-            cx={x(0)}
-            cy={y(points[0].cpuPercent)}
-            r="3"
-            className="fill-sky-500"
-          />
-          <circle
-            cx={x(0)}
-            cy={y(points[0].memoryPercent)}
-            r="3"
-            className="fill-violet-500"
-          />
-        </>
-      )}
-    </svg>
+    <div>
+      <svg
+        role="img"
+        aria-label={label}
+        viewBox={`0 0 ${width} ${height}`}
+        preserveAspectRatio="none"
+        className="mt-2 h-[180px] w-full"
+      >
+        <line
+          x1="0"
+          y1={height / 2}
+          x2={width}
+          y2={height / 2}
+          className="stroke-slate-200"
+          strokeWidth="1"
+        />
+        <polyline
+          points={line("cpuPercent")}
+          fill="none"
+          className="stroke-sky-500"
+          strokeWidth="2"
+          vectorEffect="non-scaling-stroke"
+        />
+        <polyline
+          points={line("memoryPercent")}
+          fill="none"
+          className="stroke-violet-500"
+          strokeWidth="2"
+          vectorEffect="non-scaling-stroke"
+        />
+        {points.length === 1 && (
+          <>
+            <circle
+              cx={x(0)}
+              cy={y(points[0].cpuPercent)}
+              r="3"
+              className="fill-sky-500"
+            />
+            <circle
+              cx={x(0)}
+              cy={y(points[0].memoryPercent)}
+              r="3"
+              className="fill-violet-500"
+            />
+          </>
+        )}
+      </svg>
+      <div className="relative mt-1 h-3 text-[10px] text-slate-500">
+        {buildTimeTicks(points, language).map((tick, tickIndex, ticks) => (
+          <span
+            key={tick.index}
+            className="absolute top-0 whitespace-nowrap"
+            style={{
+              left: `${
+                points.length === 1
+                  ? 50
+                  : (tick.index / Math.max(1, points.length - 1)) * 100
+              }%`,
+              transform:
+                points.length === 1 || ticks.length === 1
+                  ? "translateX(-50%)"
+                  : tickIndex === 0
+                    ? undefined
+                    : tickIndex === ticks.length - 1
+                      ? "translateX(-100%)"
+                      : "translateX(-50%)",
+            }}
+          >
+            {tick.label}
+          </span>
+        ))}
+      </div>
+    </div>
   );
 }
 
