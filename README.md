@@ -62,9 +62,23 @@ Credentials page) before retrying. Command templates and application actions
 (restart, logs, health check) run from the server page; every session, action
 and test is written to the audit log.
 
-![SSH session with hostname, uptime, disk usage, application log and health endpoint](docs/screenshots/console.gif)
+![SSH session with hostname, uptime, application log and health endpoint](docs/screenshots/console.gif)
 
 ![Two consoles side by side, minimized to the bar and reopened](docs/screenshots/console-split.gif)
+
+### Monitor host resources
+
+The **Home** page aggregates CPU, RAM, swap and disk for every server with an
+SSH credential. Read-only probes run every minute by default and the page
+refreshes automatically; KPIs compare used and total resources with the
+configurable warning and critical thresholds, the **Servers to check** panel
+and per-column filters surface overloaded or unreachable hosts, and the **CPU
+and RAM history** chart switches between 1 hour, 24 hours and 7 days with time
+labels on the axis. One-minute samples are kept for 7 days and five-minute
+samples for 90 days by default; thresholds and retention live in the
+`Monitoring` configuration section.
+
+![Home Resources section with resource KPIs, CPU and RAM history chart with time axis and per-server table](docs/screenshots/resources.png)
 
 ### Monitor HAProxy
 
@@ -78,29 +92,55 @@ Servers tab) and the applications reached through the route inventory.
 
 ![HAProxy fleet overview with per-instance series, server status distribution and the not-UP list](docs/screenshots/haproxy-overview.png)
 
-Each instance has **Overview**, **Routes**, **Servers**, **Certificates** and
-**Protocol** tabs. Overview normalizes one- and five-minute samples to
-requests/min, adds 4xx and 5xx and a response-time chart, and exposes 4xx/5xx
-percentages, response time and live connection counters. Routes and servers
-support per-column filters, backend grouping, bulk server actions and a compare
-chart for 1/6/24 h or 7 days by requests, 5xx or response time. The Servers tab
-includes the application column from the route inventory, and the certificate
-and protocol tabs show expiry metadata, HTTP/2, HTTP/3 and QUIC counters.
+Each instance has **Overview**, **Routes**, **Servers**, **Certificates**,
+**Protocol**, **Configuration** and **Clusters** tabs. Overview normalizes one-
+and five-minute samples to requests/min, adds 4xx and 5xx and a response-time
+chart, and exposes 4xx/5xx percentages, response time and live connection
+counters. Routes and servers support per-column filters, backend grouping,
+bulk server actions and a compare chart for 1/6/24 h or 7 days by requests, 5xx
+or response time. The Servers tab includes the application column from the
+route inventory, and the certificate and protocol tabs show expiry metadata,
+HTTP/2, HTTP/3 and QUIC counters. **Configuration** edits the raw HAProxy
+configuration through a diff preview and change plans with snapshots and
+rollback, and the **New route / backend** dialog previews its structured
+change plan before applying. **Clusters** groups instances, checks
+configuration consistency and applies changes node by node with a canary
+health check and runtime actions.
 
 ![HAProxy Servers tab with select filters, backend grouping and the application column](docs/screenshots/haproxy-servers.png)
+
+![HAProxy Configuration tab with frontend cards and rules](docs/screenshots/haproxy-configuration.png)
+
+![HAProxy raw configuration change preview with the diff before apply](docs/screenshots/haproxy-change-preview.png)
+
+![Editing the raw HAProxy configuration and previewing the change plan](docs/screenshots/haproxy-change-preview.gif)
+
+![HAProxy Clusters tab with a consistent active-passive cluster](docs/screenshots/haproxy-clusters.png)
+
+### Manage certificates
+
+`/certificates` keeps the certificate inventory: host TLS probes with opt-in
+SSH fallback track expiry, issuer, SAN, chain and hostname match; certificates
+can be imported, tracked, generated as RSA/ECDSA self-signed and deployed to
+HAProxy storage, HAProxy files or nginx with backup, reload verification and
+rollback. Private keys are encrypted and private-key exports are audited. ACME
+DNS-01 orders support manual TXT validation or an optional webhook publisher
+and create renewal orders automatically.
 
 ### Check OS lifecycle
 
 Every hour InfraOrgIT reads the OS release of each server with an SSH
 credential and stores the latest result: current version, available major
 upgrade, EOL date and status. Ubuntu, Debian, RHEL/Alma/Rocky/Oracle and SLES
-are recognised; endoflife.date fills the upgrade and EOL data when the server
-tool is missing. The server list marks an EOL in orange within 60 days and in
-red after expiry. **Impostazioni → Aggiornamenti sistema operativo** enables
-the check and the LTS default; each server can inherit, force LTS or allow
-non-LTS (RHEL, SLES and Debian are always LTS). **Controlla ora** in the server
-detail starts the same check in the background and refreshes the result. The
-check is read-only and never modifies the server.
+are recognised; endoflife.date supplies the target version and EOL date, and
+on Ubuntu the local release-upgrader check is used as a fallback when the
+catalog has no target. The server list marks an EOL in orange within 60 days
+and in red after expiry. **Settings → Operating system updates**
+enables the check and the LTS default; each server can inherit, force LTS or
+allow non-LTS (RHEL/Alma/Rocky/Oracle, SLES and Debian are always LTS).
+**Check now** in the server detail starts the same check in the background
+and refreshes the result. The check is read-only and never modifies the
+server.
 
 ### Query databases
 
@@ -108,11 +148,13 @@ Database applications (MySQL/MariaDB, PostgreSQL, MongoDB, Redis, SQL Server,
 Oracle) show **Query DB** on every deployment. The query runs on the server
 through SSH with its local client, without storing database passwords in
 InfraOrgIT: MySQL, PostgreSQL and Oracle execute inside a read-only
-transaction; MongoDB, Redis and SQL Server require a read-only login on the
-server. There is no query allowlist: joins, CTEs, aggregation pipelines and
-read commands are allowed, while transaction control and write/escape
-statements are blocked. The 20-second result is shown in the browser and
-recorded in the execution log.
+transaction, SQL Server inside a transaction that is rolled back, and MongoDB
+and Redis are limited to read operations by the block list; for MongoDB, Redis
+and SQL Server the client login on the server should be read-only. There is
+no query allowlist: joins, CTEs, aggregation pipelines and read commands are
+allowed, while transaction control and write/escape statements are blocked,
+and the 20-second result is shown in the browser and recorded in the execution
+log.
 
 ### Approve AI actions
 
@@ -186,9 +228,9 @@ on an empty local SQLite instance and keeps a pre-import backup.
 
 ### Keep an audit trail
 
-`/audit` records MCP tool calls and tunnel events with actor, client, target,
-outcome, error code and correlation id. Administrators can filter by type,
-outcome and server.
+`/audit` records MCP tool calls, tunnel events, desktop checks and credential
+downloads with actor, client, target, outcome, error code and correlation id.
+Administrators can filter by type, outcome and server.
 
 ![Audit log of MCP calls and tunnel events](docs/screenshots/audit.png)
 
